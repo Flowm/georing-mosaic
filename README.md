@@ -44,10 +44,17 @@ here; [GLOSSARY.md](GLOSSARY.md) defines them.
 | `meteosat-0` | Meteosat-12 (MTG-I1) | 0° | EUMETSAT Data Store, with a free key |
 | `meteosat-iodc` | Meteosat-9 | 45.5°E | EUMETSAT Data Store, with the same key |
 
-Meteosat-9 covers only the strip around India, about 63 to 75°E, where the
-others view the ground at about 80° from vertical. Its imager is 3 km and has
-no blue or green band, so its day colour is looked up in a table of what
-MTG-I1 and Himawari show of the same ground.
+Each place in a Mosaic comes from the satellite that sees it most steeply,
+unless that one looks into the sun's glint there; where two meet, they are
+blended across a Seam. Meteosat-9 fills the gap around India, where Meteosat
+at 0° and Himawari both view the ground at about 80° from vertical, and takes
+23 to 93°E, about a fifth of the Earth. Its imager is 3 km and has no blue or
+green band, so its day colour is looked up in a table of what MTG-I1 and
+Himawari show of the same ground.
+
+[docs/coverage/index.html](docs/coverage/index.html) maps which satellite each
+place comes from, where the Seams lie and how large the observed pixel is, for
+any Slot: open it in a browser.
 
 Each Slot uses the scan that starts on the hour. The scans arrive between 11
 and about 15 minutes past, Meteosat's sometimes near 30 past. A Slot is built

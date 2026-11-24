@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Satellite Set Coverage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+  /* Layout: one instrument panel. Controls on top, the world map full width,
+     then the cursor readout beside the shares, then the join's rules. */
+  :root {
+    --bg: #f3f5f7;
+    --panel: #ffffff;
+    --ink: #121820;
+    --ink-2: #48525f;
+    --muted: #707a87;
+    --rule: #d9dee5;
+    --accent: #0e5a78;
+    --nodata-a: #e6e9ee;
+    --nodata-b: #cfd5dd;
+    --sat-0: #e87ba4; /* GOES-West  */
+    --sat-1: #2a78d6; /* GOES-East  */
+    --sat-2: #eb6834; /* MTG-I1     */
+    --sat-3: #1baf7a; /* Meteosat-9 */
+    --sat-4: #6250d6; /* Himawari-9 */
+    --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1115; --panel: #161a20; --ink: #e8ecf1; --ink-2: #b3bbc6; --muted: #838c99;
+      --rule: #29303a; --accent: #6cc2e3; --nodata-a: #1a1f26; --nodata-b: #252b34;
+      --sat-0: #d55181; --sat-1: #3987e5; --sat-2: #d95926; --sat-3: #199e70; --sat-4: #9085e9;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1115; --panel: #161a20; --ink: #e8ecf1; --ink-2: #b3bbc6; --muted: #838c99;
+    --rule: #29303a; --accent: #6cc2e3; --nodata-a: #1a1f26; --nodata-b: #252b34;
+    --sat-0: #d55181; --sat-1: #3987e5; --sat-2: #d95926; --sat-3: #199e70; --sat-4: #9085e9;
+    color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5; }
+  .wrap {
+    max-width: 1240px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 40px;
+    display: grid; gap: 18px;
+  }
+  header { display: grid; gap: 4px; }
+  .eyebrow { font-family: var(--font-data); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+  .lede { margin: 2px 0 0; color: var(--ink-2); max-width: 70ch; }
+  h2 { font-family: var(--font-display); font-weight: 600; font-size: 17px; margin: 0; letter-spacing: .01em; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
+  .slot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .slot-readout { font-family: var(--font-data); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; min-width: 17ch; }
+  select { font: 13px var(--font-body); color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 6px; max-width: 100%; }
+  .px-key { display: grid; gap: 4px; width: min(440px, 100%); }
+  .px-key .ramp { height: 12px; border-radius: 2px; border: 1px solid var(--rule); }
+  .px-key .ticks { position: relative; height: 16px; font: 11px var(--font-data); color: var(--ink-2); }
+  .px-key .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .px-key .ticks span::before { content: ""; position: absolute; left: 50%; top: -5px; height: 4px; border-left: 1px solid var(--muted); }
+  .px-key .cap { color: var(--ink-2); font-size: 12.5px; }
+  .grid-note { color: var(--ink-2); margin: 0; font-size: 13px; }
+  .grid-note b { font-family: var(--font-data); font-weight: 500; color: var(--ink); }
+  input[type="date"] { font: 13px var(--font-data); color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; }
+  input[type="range"] { width: min(260px, 60vw); accent-color: var(--accent); }
+  button.play {
+    font: 500 13px var(--font-body); color: var(--ink); background: var(--panel);
+    border: 1px solid var(--rule); border-radius: 6px; padding: 5px 12px; cursor: pointer; min-width: 64px;
+  }
+  button.play:hover { border-color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .toggles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--ink-2); }
+  .toggles input { accent-color: var(--accent); margin: 0; }
+
+  .sats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    font: 13px var(--font-body); color: var(--ink); background: var(--panel);
+    border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px 4px 6px;
+  }
+  .chip:hover { border-color: var(--muted); }
+  .chip .sw { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
+  .chip .pf { color: var(--muted); font-family: var(--font-data); font-size: 11.5px; }
+  .chip[aria-pressed="false"] { color: var(--muted); background: transparent; border-style: dashed; }
+  .chip[aria-pressed="false"] .sw { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+  .chip[aria-pressed="false"] .nm { text-decoration: line-through; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+
+  /* Map */
+  .map {
+    position: relative; width: 100%; aspect-ratio: 2 / 1; max-width: 100%;
+    border-radius: 6px; overflow: hidden; border: 1px solid var(--rule);
+    background: repeating-linear-gradient(45deg, var(--nodata-a) 0 6px, var(--nodata-b) 6px 8px);
+    touch-action: none; cursor: crosshair;
+  }
+  .map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .busy { position: absolute; right: 8px; top: 8px; font: 11px var(--font-data); color: var(--ink-2); background: var(--panel); border-radius: 4px; padding: 1px 6px; opacity: .85; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--ink-2); font-size: 12.5px; }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { display: inline-block; width: 22px; height: 12px; border-radius: 2px; border: 1px solid var(--rule); }
+  .key .k-seam { background: linear-gradient(90deg, var(--sat-1), var(--sat-2)); }
+  .key .k-line { height: 0; border: 0; border-top: 2px solid var(--ink); border-radius: 0; }
+  .key .k-glint { background: repeating-linear-gradient(-45deg, var(--sat-4) 0 3px, #ffffff 3px 5px); }
+  .key .k-none { background: repeating-linear-gradient(45deg, var(--nodata-a) 0 3px, var(--nodata-b) 3px 4px); }
+  .key .k-term { height: 0; border: 0; border-top: 2px dashed var(--ink-2); border-radius: 0; }
+
+  /* Lower panels */
+  .panels { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
+  @media (max-width: 820px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .where { font-family: var(--font-data); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th { font-weight: 500; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  td { font-family: var(--font-data); font-size: 13px; }
+  td.name { font-family: var(--font-body); font-size: 13.5px; }
+  td.name .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 8px; vertical-align: 0; }
+  tr.off td { color: var(--muted); }
+  tr.owner td { font-weight: 600; }
+  tr.owner td.name::after { content: "owns"; margin-left: 8px; font: 500 10.5px var(--font-data); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .verdict { color: var(--ink-2); margin: 0; }
+
+  .bars { display: grid; gap: 9px; }
+  .bar { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.2em; align-items: center; gap: 10px; }
+  .bar .lbl { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .lbl small { color: var(--muted); font-family: var(--font-data); font-size: 11px; margin-left: 4px; }
+  .bar .track { height: 12px; background: var(--bg); border-radius: 2px; position: relative; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; background: var(--c); transition: width .25s ease; }
+  .bar .val { font-family: var(--font-data); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar.none .fill { background: repeating-linear-gradient(45deg, var(--nodata-b) 0 3px, var(--muted) 3px 4px); }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; margin: 0; }
+  .rules div { display: grid; gap: 2px; min-width: 0; }
+  .rules dt { font-weight: 600; font-size: 13.5px; }
+  .rules dd { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .rules code, .src code { font-family: var(--font-data); font-size: 12px; color: var(--ink); background: var(--bg); padding: 0 4px; border-radius: 3px; }
+  .src { color: var(--muted); font-size: 12.5px; margin: 0; max-width: 110ch; }
+  @media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
+  /* What the page needs of a document skeleton. */
+  :root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body { margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Georing Mosaic · the join, per Slot</div>
+    <h1>Satellite Set Coverage</h1>
+    <p class="lede">Which Rendering each place in the Mosaic comes from. Colour is the satellite; where two blend, the colours mix across the Seam. Worked out with the join's own rules, so the sun's glint moves the Seams hour by hour.</p>
+  </header>
+
+  <section class="controls" aria-label="Slot and options">
+    <div class="slot">
+      <label for="date" class="hint">Slot</label>
+      <input type="date" id="date" value="2026-11-24">
+      <input type="range" id="hour" min="0" max="23" step="1" value="12" aria-label="Hour, UTC">
+      <span class="slot-readout" id="slotText">12:00 UTC</span>
+      <button class="play" id="play" type="button">Play</button>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="glint" checked> Glint rule</label>
+      <label><input type="checkbox" id="feather" checked> Feather the Seams</label>
+      <label><input type="checkbox" id="lines" checked> Seam lines</label>
+    </div>
+    <div class="toggles">
+      <label for="mode">Colour by
+        <select id="mode"><option value="sat">Satellite</option><option value="pixel">Pixel size</option></select>
+      </label>
+      <label for="band">Pixel of
+        <select id="band">
+          <option value="red">Red band (0.5 km; 3 km Meteosat-9)</option>
+          <option value="blue">Blue and green (1 km; 3 km Meteosat-9)</option>
+          <option value="ir">Infrared, night (2 km; 1 km MTG-I1; 3 km Meteosat-9)</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <div class="sats" id="sats" aria-label="Satellites: click one to leave its Disk out"></div>
+
+  <div class="map" id="map">
+    <canvas id="raster" aria-hidden="true"></canvas>
+    <canvas id="overlay" role="img" aria-label="World map coloured by the satellite each place comes from"></canvas>
+    <div class="busy" id="busy" hidden>computing…</div>
+  </div>
+  <div class="px-key" id="pxKey" hidden aria-label="Pixel size key">
+    <div class="ramp" id="pxRamp"></div>
+    <div class="ticks" id="pxTicks"></div>
+    <div class="cap" id="pxCap"></div>
+  </div>
+  <div class="key" aria-label="Map key">
+    <span id="kSeam"><i class="k-seam"></i>Seam, both blended</span>
+    <span><i class="k-line"></i>Seam line, equal rank</span>
+    <span><i class="k-glint"></i>Owner looks into glint</span>
+    <span><i class="k-term"></i>Sunset line</span>
+    <span><i class="k-none"></i>No satellite within 85°</span>
+    <span class="hint" id="kHint">Land is the full colour, sea a lighter tint. Hover or tap the map for the numbers.</span>
+  </div>
+
+  <div class="panels">
+    <section class="panel" aria-labelledby="cursor-h">
+      <div class="panel-head">
+        <h2 id="cursor-h">At the cursor</h2>
+        <span class="where" id="where"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Satellite</th><th>View angle</th><th title="Footprint on the ground: across × along the line of sight">Pixel, km</th><th>Glint</th><th>Rank</th><th>Share</th></tr></thead>
+          <tbody id="readout"></tbody>
+        </table>
+      </div>
+      <p class="verdict" id="verdict"></p>
+      <p class="grid-note" id="gridNote"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="share-h">
+      <div class="panel-head">
+        <h2 id="share-h">Share of the Earth</h2>
+        <span class="where" id="shareSlot"></span>
+      </div>
+      <div class="bars" id="bars"></div>
+      <p class="sub" id="shareSub"></p>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="rules-h">
+    <h2 id="rules-h">How the join decides</h2>
+    <dl class="rules">
+      <div><dt>Rank</dt><dd>The view angle from vertical, the larger of the grid's and the spacecraft's actual position, plus the glint penalty. The lowest rank owns the pixel.</dd></div>
+      <div><dt>Glint penalty</dt><dd><code>20°</code> where the view is within <code>30°</code> of the sun's mirror image, none beyond <code>45°</code>, faded in over the sun's first <code>5°</code> above the horizon.</dd></div>
+      <div><dt>Seam</dt><dd>A neighbour whose rank is within <code>5°</code> of the lowest feathers in, reaching <code>1°</code> further per degree of glint it is spared. A view under full glint keeps <code>20%</code> of its weight.</dd></div>
+      <div><dt>Limb</dt><dd>Beyond <code>85°</code> a Rendering is left out; its share fades over the last <code>5°</code>. A satellite alone at a pixel keeps its colour.</dd></div>
+      <div><dt>Pixel on the ground</dt><dd>The imager steps by a fixed angle. Seen from slant range <code>d</code> instead of straight down from <code>h</code>, a pixel is <code>d/h</code> as wide across the line of sight and a further <code>1/cos</code> of the view angle along it. The size given is the side of a square of the same area.</dd></div>
+    </dl>
+    <p class="src">The rules are ported from <code>georing.mosaic</code> (<code>view_angle</code>, <code>glint_penalty</code>, <code>blend</code>) into <code>docs/coverage/core.js</code>, and <code>tests/test_coverage.py</code> checks that the two agree. Grid positions are satpy's areas. Meteosat-9's latitude is modelled as a 7.1° swing once a sidereal day, fitted to the fix in the notes (7.1°N on 2026-11-10 06:00); it is within about half a degree of the second fix. The map is computed at 0.25° in latitude and longitude, equirectangular, where the Mosaic itself is Web Mercator and ends at 85°.</p>
+  </section>
+</div>
+
+<script src="land.js"></script>
+<script src="core.js"></script>
+<script>
+(() => {
+  const C = window.Coverage;
+  const SATS = C.SATELLITES;
+  const N = SATS.length;
+  const RAD = Math.PI / 180;
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    date: "2026-11-24", hour: 12, glint: true, feather: true, lines: true,
+    enabled: SATS.map(() => true),
+    cursor: { lat: 0.0, lon: 70.0 }, // the India Seam (ADR 0005)
+    playing: false,
+    mode: "sat", band: "red",
+  };
+
+  // Pixel size, on a log scale from 0.5 to 12 km, in one blue ramp: light
+  // is fine on a light page, dark is fine on a dark one.
+  const RAMP = ["#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf", "#1c5cab", "#184f95", "#104281", "#0d366b"];
+  const PX_MIN = 0.5, PX_MAX = 12;
+  const pxT = (km) => Math.min(1, Math.max(0, Math.log(km / PX_MIN) / Math.log(PX_MAX / PX_MIN)));
+  let rampRgb = [];
+  function rampColour(km) {
+    const t = pxT(km) * (rampRgb.length - 1), i = Math.min(rampRgb.length - 2, Math.floor(t)), f = t - i;
+    const a = rampRgb[i], b = rampRgb[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+
+  // ----- theme -------------------------------------------------------------
+  let theme = {};
+  function hex(c) { c = c.trim().replace("#", ""); return [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)); }
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n) => cs.getPropertyValue(n).trim();
+    const dark = (cs.colorScheme || "").includes("dark") ||
+      (hex(v("--bg")).reduce((a, b) => a + b, 0) < 3 * 128);
+    theme = {
+      dark, bg: hex(v("--bg")), ink: hex(v("--ink")), ink2: v("--ink-2"), muted: v("--muted"),
+      inkCss: v("--ink"), panel: v("--panel"), rule: v("--rule"),
+      sats: SATS.map((_, i) => hex(v(`--sat-${i}`))), satCss: SATS.map((_, i) => v(`--sat-${i}`)),
+    };
+    const stops = dark ? RAMP.slice().reverse() : RAMP;
+    rampRgb = stops.map(hex);
+    $("pxRamp").style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
+  }
+
+  function buildPxKey() {
+    $("pxTicks").innerHTML = [0.5, 1, 2, 4, 8].map((km) => `<span style="left:${(100 * pxT(km)).toFixed(2)}%">${km} km</span>`).join("");
+  }
+  function updateKey() {
+    const px = state.mode === "pixel";
+    $("pxKey").hidden = !px;
+    $("kSeam").hidden = px;
+    $("kHint").textContent = px
+      ? "Colour is the pixel the Mosaic shows, share-weighted across a Seam."
+      : "Land is the full colour, sea a lighter tint. Hover or tap the map for the numbers.";
+    $("pxCap").textContent = `${C.BANDS[state.band]}: each pixel's footprint as a square of the same area. The Mosaic's own grid is ${(1000 * C.MOSAIC_KM).toFixed(0)} m at the equator, finer toward the poles.`;
+  }
+
+  // ----- the Slot --------------------------------------------------------
+  function slotDate() {
+    const [y, m, d] = state.date.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d, state.hour));
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+
+  // ----- grids and caches ------------------------------------------------
+  const grids = new Map();
+  function grid(step) {
+    if (grids.has(step)) return grids.get(step);
+    const W = Math.round(360 / step), H = Math.round(180 / step);
+    const lat = new Float64Array(H), lon = new Float64Array(W);
+    const cosLat = new Float64Array(H), sinLat = new Float64Array(H), cosLon = new Float64Array(W), sinLon = new Float64Array(W);
+    for (let y = 0; y < H; y++) { lat[y] = 90 - (y + 0.5) * step; cosLat[y] = Math.cos(lat[y] * RAD); sinLat[y] = Math.sin(lat[y] * RAD); }
+    for (let x = 0; x < W; x++) { lon[x] = -180 + (x + 0.5) * step; cosLon[x] = Math.cos(lon[x] * RAD); sinLon[x] = Math.sin(lon[x] * RAD); }
+    // Land mask, drawn from the outlines.
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.fillStyle = "#000"; cx.beginPath();
+    for (const r of window.LAND) {
+      for (let i = 0; i < r.length; i += 2) {
+        const px = (r[i] + 180) / step, py = (90 - r[i + 1]) / step;
+        if (i === 0) cx.moveTo(px, py); else cx.lineTo(px, py);
+      }
+      cx.closePath();
+    }
+    cx.fill("evenodd");
+    const a = cx.getImageData(0, 0, W, H).data;
+    const land = new Uint8Array(W * H);
+    for (let k = 0; k < W * H; k++) land[k] = a[4 * k + 3] > 127 ? 1 : 0;
+    const g = { step, W, H, lat, lon, cosLat, sinLat, cosLon, sinLon, land, angles: new Map() };
+    grids.set(step, g);
+    return g;
+  }
+
+  // view_angle over the whole grid for one satellite's positions, cached.
+  function angles(g, pos) {
+    const key = pos.map((p) => p.map((v) => v.toFixed(3)).join(",")).join("|");
+    let a = g.angles.get(key);
+    if (a) return a;
+    a = new Float32Array(g.W * g.H);
+    const ratios = pos.map((p) => C.EARTH_RADIUS / (C.EARTH_RADIUS + p[1]));
+    const sp = pos.map((p) => [Math.sin(p[2] * RAD), Math.cos(p[2] * RAD), Math.cos(p[0] * RAD), Math.sin(p[0] * RAD)]);
+    for (let y = 0; y < g.H; y++) {
+      const sl = g.sinLat[y], cl = g.cosLat[y];
+      for (let x = 0; x < g.W; x++) {
+        let best = -Infinity;
+        for (let j = 0; j < pos.length; j++) {
+          const [ss, cs, cL, sL] = sp[j];
+          const cosDl = g.cosLon[x] * cL + g.sinLon[x] * sL;
+          const cosG = sl * ss + cl * cs * cosDl;
+          const sinG = Math.sqrt(Math.max(1 - cosG * cosG, 0));
+          const z = Math.atan2(sinG, cosG - ratios[j]) / RAD;
+          if (z > best) best = z;
+        }
+        a[y * g.W + x] = best;
+      }
+    }
+    if (g.angles.size > 40) g.angles.delete(g.angles.keys().next().value);
+    g.angles.set(key, a);
+    return a;
+  }
+
+  // ----- the computation -------------------------------------------------
+  let last = null;
+  function compute(step) {
+    const g = grid(step);
+    const when = slotDate();
+    const sun = C.sunDirection(when);
+    const pos = SATS.map((s) => C.positions(s, when));
+    const ang = SATS.map((_, i) => angles(g, pos[i]));
+    const vec = pos.map((p) => C.satVector(p[1]));
+    const on = state.enabled;
+    const { W, H } = g;
+    const owners = new Int8Array(W * H);
+    const glintMask = new Uint8ClampedArray(W * H * 4);
+    const img = new ImageData(W, H);
+    const px = img.data;
+    const a = new Float64Array(N), p = new Float64Array(N), sh = new Float64Array(N);
+    const area = new Float64Array(N); let total = 0, unseen = 0, blended = 0, glinted = 0, sizeSum = 0, seenW = 0;
+    const height = pos.map((q) => q[1][1]), bandKm = SATS.map((s) => s.km[state.band]);
+    const RE = C.EARTH_RADIUS;
+    const fadeSea = theme.dark ? 0.5 : 0.42;
+    const bg = theme.bg;
+
+    for (let y = 0; y < H; y++) {
+      const cl = g.cosLat[y], sl = g.sinLat[y], w = cl;
+      for (let x = 0; x < W; x++) {
+        const k = y * W + x;
+        const co = g.cosLon[x], so = g.sinLon[x];
+        let seen = 0;
+        for (let i = 0; i < N; i++) {
+          const v = on[i] ? ang[i][k] : NaN;
+          a[i] = v; p[i] = 0;
+          if (v <= C.MAX_VIEW_ZENITH_DEG) seen++;
+        }
+        total += w;
+        if (!seen) { owners[k] = -1; unseen += w; continue; }
+        if (state.glint) {
+          const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
+          if (sunUp > 0) for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) p[i] = C.glintPenalty(cl, sl, co, so, sun, vec[i]);
+        }
+        const owner = C.shares(a, p, sh);
+        owners[k] = owner;
+        let r = 0, gg = 0, b = 0, top = 0, topI = owner;
+        for (let i = 0; i < N; i++) {
+          area[i] += sh[i] * w;
+          if (sh[i] > top) { top = sh[i]; topI = i; }
+        }
+        if (top < 0.98) blended += w;
+        // The pixel the Mosaic shows here (C.footprint, inlined).
+        let size = 0;
+        for (let i = 0; i < N; i++) {
+          if (!(sh[i] > 0)) continue;
+          const z = a[i] * RAD, cz = Math.cos(z), sz = Math.sin(z), rr = RE + height[i];
+          const slant = Math.sqrt(rr * rr - RE * RE * sz * sz) - RE * cz;
+          size += sh[i] * (bandKm[i] * slant) / height[i] / Math.sqrt(cz);
+        }
+        sizeSum += size * w; seenW += w;
+        if (state.mode === "pixel") {
+          [r, gg, b] = rampColour(size);
+        } else {
+          if (state.feather) {
+            for (let i = 0; i < N; i++) if (sh[i] > 0) { const c = theme.sats[i]; r += sh[i] * c[0]; gg += sh[i] * c[1]; b += sh[i] * c[2]; }
+          } else { const c = theme.sats[owner]; r = c[0]; gg = c[1]; b = c[2]; }
+          if (!g.land[k]) { r += (bg[0] - r) * fadeSea; gg += (bg[1] - gg) * fadeSea; b += (bg[2] - b) * fadeSea; }
+        }
+        const o = 4 * k;
+        px[o] = r; px[o + 1] = gg; px[o + 2] = b; px[o + 3] = 255;
+        if (p[topI] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * p[topI] / C.GLINT_PENALTY_DEG); glinted += w; }
+      }
+    }
+    if (state.lines) {
+      const ink = theme.ink, mix = 0.8;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const k = y * W + x, o = owners[k];
+        if (o < 0) continue;
+        const right = x + 1 < W ? owners[k + 1] : owners[y * W];
+        const down = y + 1 < H ? owners[k + W] : -1;
+        if ((right >= 0 && right !== o) || (down >= 0 && down !== o)) {
+          const q = 4 * k;
+          px[q] += (ink[0] - px[q]) * mix; px[q + 1] += (ink[1] - px[q + 1]) * mix; px[q + 2] += (ink[2] - px[q + 2]) * mix;
+        }
+      }
+    }
+    last = { g, when, sun, pos, img, glintMask: new ImageData(glintMask, W, H),
+      stats: { area: Array.from(area, (v) => v / total), unseen: unseen / total, blended: blended / total, glinted: glinted / total,
+        meanSize: seenW > 0 ? sizeSum / seenW : NaN } };
+    return last;
+  }
+
+  // ----- drawing ---------------------------------------------------------
+  const map = $("map"), raster = $("raster"), overlay = $("overlay");
+  const rctx = raster.getContext("2d");
+  const octx = overlay.getContext("2d");
+  const glintCanvas = document.createElement("canvas");
+  let hatch = null;
+
+  function drawRaster() {
+    const { img } = last;
+    if (raster.width !== img.width) { raster.width = img.width; raster.height = img.height; }
+    rctx.putImageData(img, 0, 0);
+    // The glint zones as a mask, for the overlay's hatching.
+    glintCanvas.width = img.width; glintCanvas.height = img.height;
+    glintCanvas.getContext("2d").putImageData(last.glintMask, 0, 0);
+  }
+
+  function sizeOverlay() {
+    const r = map.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; hatch = null; }
+    return { w, h, dpr, cw: r.width, ch: r.height };
+  }
+
+  function drawOverlay() {
+    if (!last) return;
+    const { w, h, dpr, cw } = sizeOverlay();
+    const ctx = octx;
+    const X = (lon) => ((lon + 180) / 360) * w, Y = (lat) => ((90 - lat) / 180) * h;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Glint hatching, clipped to the zones.
+    if (state.glint) {
+      const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
+      const t = tmp.getContext("2d");
+      t.imageSmoothingEnabled = true;
+      t.drawImage(glintCanvas, 0, 0, w, h);
+      t.globalCompositeOperation = "source-in";
+      if (!hatch) {
+        const pc = document.createElement("canvas"), s = Math.round(7 * dpr);
+        pc.width = pc.height = s;
+        const q = pc.getContext("2d");
+        q.strokeStyle = theme.dark ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.9)";
+        q.lineWidth = 1.6 * dpr;
+        q.beginPath();
+        q.moveTo(0, s); q.lineTo(s, 0);
+        q.moveTo(-1, 1); q.lineTo(1, -1);
+        q.moveTo(s - 1, s + 1); q.lineTo(s + 1, s - 1);
+        q.stroke();
+        hatch = t.createPattern(pc, "repeat");
+      }
+      t.fillStyle = hatch; t.fillRect(0, 0, w, h);
+      ctx.drawImage(tmp, 0, 0);
+    }
+
+    // Graticule.
+    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = theme.dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.10)";
+    ctx.beginPath();
+    for (let lon = -150; lon <= 150; lon += 30) { ctx.moveTo(X(lon), 0); ctx.lineTo(X(lon), h); }
+    for (let lat = -60; lat <= 60; lat += 30) { ctx.moveTo(0, Y(lat)); ctx.lineTo(w, Y(lat)); }
+    ctx.stroke();
+
+    // Coastlines.
+    ctx.strokeStyle = theme.dark ? "rgba(255,255,255,0.55)" : "rgba(10,16,24,0.55)";
+    ctx.lineWidth = Math.max(0.6, 0.75 * dpr * Math.min(1, cw / 900));
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (const r of window.LAND) {
+      for (let i = 0; i < r.length; i += 2) {
+        const x = X(r[i]), y = Y(r[i + 1]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+
+    // Where the sun sets: up . sun = 0.
+    const s = last.sun;
+    ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = theme.inkCss;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    for (let lon = -180; lon <= 180; lon += 1) {
+      const l = lon * RAD;
+      const lat = Math.atan2(-(s[0] * Math.cos(l) + s[1] * Math.sin(l)), s[2]) / RAD;
+      if (lon === -180) ctx.moveTo(X(lon), Y(lat)); else ctx.lineTo(X(lon), Y(lat));
+    }
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+    // The sun overhead.
+    const sunLat = Math.asin(s[2]) / RAD, sunLon = Math.atan2(s[1], s[0]) / RAD;
+    const sx = X(sunLon), sy = Y(sunLat), sr = 5 * dpr;
+    ctx.strokeStyle = theme.inkCss; ctx.fillStyle = "#ffd65a"; ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; ctx.moveTo(sx + Math.cos(t) * sr * 1.6, sy + Math.sin(t) * sr * 1.6); ctx.lineTo(sx + Math.cos(t) * sr * 2.3, sy + Math.sin(t) * sr * 2.3); }
+    ctx.stroke();
+
+    // Satellites, at their sub-points, labelled.
+    const fontPx = Math.round((cw < 600 ? 10 : 12) * dpr);
+    ctx.font = `600 ${fontPx}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
+    SATS.forEach((sat, i) => {
+      const actual = last.pos[i][1];
+      const x = X(actual[0]), y = Y(actual[2]);
+      if (sat.inclined) { // its daily swing
+        ctx.strokeStyle = theme.inkCss; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.2 * dpr; ctx.setLineDash([2 * dpr, 2 * dpr]);
+        ctx.beginPath(); ctx.moveTo(x, Y(C.INCLINATION_DEG)); ctx.lineTo(x, Y(-C.INCLINATION_DEG)); ctx.stroke();
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+      const d = 6 * dpr;
+      ctx.beginPath(); ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath();
+      ctx.fillStyle = state.enabled[i] ? theme.satCss[i] : theme.panel;
+      ctx.fill(); ctx.strokeStyle = theme.inkCss; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      const text = sat.platform, tw = ctx.measureText(text).width, padX = 5 * dpr, bh = fontPx + 6 * dpr;
+      let lx = x - tw / 2 - padX; lx = Math.max(2 * dpr, Math.min(w - tw - 2 * padX - 2 * dpr, lx));
+      const ly = y + d + 5 * dpr;
+      ctx.fillStyle = theme.panel; ctx.globalAlpha = 0.92;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, ly, tw + 2 * padX, bh, 3 * dpr) : ctx.rect(lx, ly, tw + 2 * padX, bh); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = state.enabled[i] ? theme.inkCss : theme.muted; ctx.textBaseline = "middle";
+      ctx.fillText(text, lx + padX, ly + bh / 2 + 0.5);
+    });
+
+    // Graticule labels.
+    ctx.font = `${Math.round(10 * dpr)}px "IBM Plex Mono", monospace`;
+    ctx.fillStyle = theme.ink2; ctx.textBaseline = "bottom";
+    for (let lon = -120; lon <= 120; lon += 60) {
+      const t = lon === 0 ? "0°" : `${Math.abs(lon)}°${lon < 0 ? "W" : "E"}`;
+      ctx.fillText(t, X(lon) + 3 * dpr, h - 3 * dpr);
+    }
+    ctx.textBaseline = "middle";
+    for (const lat of [60, 30, -30, -60]) ctx.fillText(`${Math.abs(lat)}°${lat > 0 ? "N" : "S"}`, 4 * dpr, Y(lat) - 7 * dpr);
+
+    // Cursor.
+    const c = state.cursor, cx = X(c.lon), cy = Y(c.lat);
+    ctx.strokeStyle = theme.inkCss; ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath(); ctx.arc(cx, cy, 7 * dpr, 0, 2 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = theme.dark ? "#000" : "#fff"; ctx.lineWidth = 1 * dpr;
+    ctx.beginPath(); ctx.arc(cx, cy, 8.5 * dpr, 0, 2 * Math.PI); ctx.stroke();
+  }
+
+  // ----- panels ----------------------------------------------------------
+  const fmtLat = (v) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? "N" : "S"}`;
+  const fmtLon = (v) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? "E" : "W"}`;
+  const pct = (v) => `${(100 * v).toFixed(1)}%`;
+  const parts = (sh) => Array.from(sh).filter((v) => v > 0.005).length;
+
+  function buildChips() {
+    const box = $("sats");
+    SATS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.id = `sat-${s.position}`;
+      b.style.setProperty("--c", `var(--sat-${i})`);
+      b.setAttribute("aria-pressed", "true");
+      const lon = s.grid[0];
+      b.innerHTML = `<span class="sw"></span><span class="nm">${s.label}</span><span class="pf">${s.platform} · ${Math.abs(lon)}°${lon < 0 ? "W" : "E"}</span>`;
+      b.title = "Click to leave this Disk out, as if it were missing";
+      b.addEventListener("click", () => {
+        state.enabled[i] = !state.enabled[i];
+        b.setAttribute("aria-pressed", String(state.enabled[i]));
+        schedule();
+      });
+      box.appendChild(b);
+    });
+    const hint = document.createElement("span");
+    hint.className = "hint"; hint.style.alignSelf = "center";
+    hint.textContent = "Click one to leave its Disk out; the others fill what they see.";
+    box.appendChild(hint);
+  }
+
+  function buildBars() {
+    const box = $("bars");
+    const rows = SATS.map((s, i) => ({ id: i, label: s.label, pf: s.platform, c: `var(--sat-${i})` }));
+    rows.push({ id: "none", label: "No satellite", pf: "", c: "" });
+    box.innerHTML = rows.map((r) => `<div class="bar${r.id === "none" ? " none" : ""}" id="bar-${r.id}" style="--c:${r.c}">
+        <span class="lbl">${r.label}${r.pf ? `<small>${r.pf}</small>` : ""}</span>
+        <span class="track"><span class="fill"></span></span><span class="val"></span></div>`).join("");
+  }
+
+  function updateBars() {
+    const st = last.stats;
+    const max = Math.max(...st.area, st.unseen, 0.01);
+    const set = (id, v) => {
+      const el = $(`bar-${id}`);
+      el.querySelector(".fill").style.width = `${(100 * v) / max}%`;
+      el.querySelector(".val").textContent = pct(v);
+    };
+    st.area.forEach((v, i) => set(i, v));
+    set("none", st.unseen);
+    $("shareSub").textContent = `Each satellite's weighted share of the surface. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
+    const d = last.when;
+    $("shareSlot").textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:00 UTC`;
+  }
+
+  function updateReadout() {
+    if (!last) return;
+    const { lat, lon } = state.cursor;
+    const when = last.when, sun = last.sun;
+    const cl = Math.cos(lat * RAD), sl = Math.sin(lat * RAD), co = Math.cos(lon * RAD), so = Math.sin(lon * RAD);
+    const a = new Float64Array(N), p = new Float64Array(N), sh = new Float64Array(N), full = [];
+    for (let i = 0; i < N; i++) {
+      const z = C.viewAngle(lat, lon, last.pos[i]);
+      full.push(z);
+      a[i] = state.enabled[i] ? z : NaN;
+      p[i] = state.glint && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG ? C.glintPenalty(cl, sl, co, so, sun, C.satVector(last.pos[i][1])) : 0;
+    }
+    const owner = C.shares(a, p, sh);
+    const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
+    const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
+    $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · sun ${sunElev.toFixed(0)}°`;
+    const order = SATS.map((_, i) => i).sort((x, y) => full[x] - full[y]);
+    $("readout").innerHTML = order.map((i) => {
+      const z = full[i], off = !state.enabled[i], beyond = z > C.MAX_VIEW_ZENITH_DEG;
+      const zt = z >= 90 ? "below horizon" : `${z.toFixed(1)}°`;
+      const pen = !off && !beyond ? (p[i] > 0.05 ? `+${p[i].toFixed(1)}°` : "—") : "";
+      const rank = !off && !beyond ? `${(z + p[i]).toFixed(1)}°` : "";
+      const share = off ? "left out" : beyond ? "past limb" : pct(sh[i]);
+      const cls = [off || beyond ? "off" : "", i === owner ? "owner" : ""].join(" ");
+      let px = "";
+      if (!beyond) { const f = C.footprint(z, last.pos[i][1][1], SATS[i].km[state.band]); px = `${f.across.toFixed(2)} × ${f.along.toFixed(2)}`; }
+      return `<tr class="${cls}"><td class="name" style="--c:var(--sat-${i})"><span class="sw"></span>${SATS[i].label}</td><td>${zt}</td><td>${px}</td><td>${pen}</td><td>${rank}</td><td>${share}</td></tr>`;
+    }).join("");
+    // The pixel the Mosaic shows here, against its own grid.
+    const gridKm = C.MOSAIC_KM * Math.cos(lat * RAD);
+    if (owner < 0) $("gridNote").textContent = "";
+    else {
+      let size = 0;
+      for (let i = 0; i < N; i++) if (sh[i] > 0) size += sh[i] * C.footprint(full[i], last.pos[i][1][1], SATS[i].km[state.band]).size;
+      const ratio = size / gridKm;
+      $("gridNote").innerHTML = `Pixel shown here: <b>${size.toFixed(2)} km</b>, a square of its footprint's area${parts(sh) > 1 ? ", share-weighted" : ""}. The Mosaic's grid here is <b>${gridKm.toFixed(2)} km</b>, so ${ratio >= 1 ? `each observed pixel spans ${ratio.toFixed(1)} grid pixels across` : `a grid pixel is ${(1 / ratio).toFixed(1)}× an observed one`}.`;
+    }
+    let verdict;
+    if (owner < 0) verdict = "No satellite in the set sees this place within 85°: the Mosaic is empty here.";
+    else {
+      const parts = SATS.map((s, i) => [i, sh[i]]).filter(([, v]) => v > 0.005).sort((x, y) => y[1] - x[1]);
+      if (parts.length === 1) verdict = `${SATS[owner].platform} alone makes this pixel.`;
+      else verdict = `In a Seam: ${parts.map(([i, v]) => `${SATS[i].platform} ${pct(v)}`).join(", ")}.`;
+      if (p[owner] > 0.05) verdict += ` ${SATS[owner].platform} looks into the sun's glint here, yet still ranks lowest.`;
+      else {
+        const moved = SATS.map((_, i) => i).filter((i) => i !== owner && a[i] <= C.MAX_VIEW_ZENITH_DEG && a[i] < a[owner] && p[i] > 0.05);
+        if (moved.length) verdict += ` By view angle alone ${SATS[moved[0]].platform} would own it; its glint hands it over.`;
+      }
+    }
+    $("verdict").textContent = verdict;
+  }
+
+  // ----- update loop -----------------------------------------------------
+  let timer = 0, pending = false;
+  function render(step) {
+    compute(step);
+    drawRaster(); drawOverlay(); updateBars(); updateReadout();
+  }
+  function schedule() {
+    const d = slotDate();
+    $("slotText").textContent = `${pad(d.getUTCHours())}:00 UTC`;
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      render(0.5); // quick
+      clearTimeout(timer);
+      if (state.playing) return; // the fine grid once it stops
+      $("busy").hidden = false;
+      timer = setTimeout(() => { render(0.25); $("busy").hidden = true; }, 180);
+    });
+  }
+
+  // ----- inputs ----------------------------------------------------------
+  $("date").addEventListener("change", (e) => { if (e.target.value) { state.date = e.target.value; schedule(); } });
+  $("hour").addEventListener("input", (e) => { state.hour = Number(e.target.value); schedule(); });
+  $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; schedule(); });
+  $("feather").addEventListener("change", (e) => { state.feather = e.target.checked; schedule(); });
+  $("lines").addEventListener("change", (e) => { state.lines = e.target.checked; schedule(); });
+  $("mode").addEventListener("change", (e) => { state.mode = e.target.value; updateKey(); schedule(); });
+  $("band").addEventListener("change", (e) => { state.band = e.target.value; updateKey(); schedule(); });
+
+  let playTimer = 0;
+  function stopPlay() { state.playing = false; clearInterval(playTimer); $("play").textContent = "Play"; schedule(); }
+  $("play").addEventListener("click", () => {
+    if (state.playing) return stopPlay();
+    state.playing = true; $("play").textContent = "Pause";
+    playTimer = setInterval(() => {
+      state.hour = (state.hour + 1) % 24;
+      if (state.hour === 0) {
+        const d = slotDate(); // already the next day at 00
+        const n = new Date(d.getTime() + 86400000);
+        state.date = `${n.getUTCFullYear()}-${pad(n.getUTCMonth() + 1)}-${pad(n.getUTCDate())}`;
+        $("date").value = state.date;
+      }
+      $("hour").value = state.hour;
+      schedule();
+    }, 450);
+  });
+
+  function setCursor(ev) {
+    const r = map.getBoundingClientRect();
+    const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+    state.cursor = { lon: fx * 360 - 180, lat: 90 - fy * 180 };
+    updateReadout(); drawOverlay();
+  }
+  map.addEventListener("pointermove", setCursor);
+  map.addEventListener("pointerdown", setCursor);
+
+  // ----- theme changes and size ------------------------------------------
+  function retheme() { readTheme(); hatch = null; schedule(); }
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  new ResizeObserver(() => drawOverlay()).observe(map);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => drawOverlay());
+
+  readTheme();
+  buildChips();
+  buildBars();
+  buildPxKey();
+  updateKey();
+  render(0.5);
+  render(0.25);
+})();
+</script>
+</body>
+</html>

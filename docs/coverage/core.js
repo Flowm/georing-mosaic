@@ -1,0 +1,158 @@
+// The join's rules from georing.mosaic, ported for the coverage map.
+// Every constant and formula mirrors src/georing/mosaic.py, and the
+// positions src/georing/satellites.py; tests/test_coverage.py checks both.
+(function (root) {
+  const EARTH_RADIUS = 6378137.0;
+  const SEAM_WIDTH_DEG = 5.0;
+  const MAX_VIEW_ZENITH_DEG = 85.0;
+  const LIMB_FADE_DEG = 5.0;
+  const GLINT_PENALTY_DEG = 20.0;
+  const GLINT_ANGLE_DEG = [30.0, 45.0];
+  const GLINT_FEATHER = 1.0;
+  const GLINT_WEIGHT = 0.2;
+  const RAD = Math.PI / 180;
+  const SIDEREAL_DAY_S = 86164.0905;
+
+  // The Satellite set. `grid` is the Rendering's own projection (satpy's
+  // area: lon_0, h, on the equator); `actual` where the spacecraft is.
+  const SATELLITES = [
+    { position: "goes-west", label: "GOES-West", platform: "GOES-18", grid: [-137.0, 35786023], actual: [-137.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
+    { position: "goes-east", label: "GOES-East", platform: "GOES-19", grid: [-75.0, 35786023], actual: [-75.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
+    { position: "meteosat-0", label: "Meteosat 0°", platform: "MTG-I1", grid: [0.0, 35786400], actual: [0.0, 35786400], km: { red: 0.5, blue: 1, ir: 1 } },
+    { position: "meteosat-iodc", label: "Meteosat IODC", platform: "Meteosat-9", grid: [45.5, 35785831], actual: [46.1, 35785831], km: { red: 3, blue: 3, ir: 3 }, inclined: true },
+    { position: "himawari", label: "Himawari", platform: "Himawari-9", grid: [140.7, 35785863], actual: [140.7, 35785863], km: { red: 0.5, blue: 1, ir: 2 } },
+  ];
+
+  // The bands a Rendering is made from, by their pixel straight down (km):
+  // the red band carries the day's detail, blue and green its colour (for
+  // Meteosat-9, looked up from its 3 km bands), the infrared the night's
+  // clouds (docs/notes.md, "Data sources" and "satpy").
+  const BANDS = {
+    red: "Red band, the day's detail",
+    blue: "Blue and green, the day's colour",
+    ir: "Infrared, the night's clouds",
+  };
+  // The Mosaic's pixel at the equator: zoom 8 with 512 px tiles (ADR 0001).
+  const MOSAIC_KM = (2 * Math.PI * EARTH_RADIUS) / 65536 / 1000;
+
+  // Meteosat-9's inclined orbit swings it north and south once a sidereal
+  // day. Fitted to the fix in docs/notes.md (7.1°N at 2026-11-10 06:00);
+  // it puts 2026-11-15 18:00 at 7.1°S, where the notes measured 6.5°S.
+  const INCLINATION_DEG = 7.1;
+  const PEAK_MS = Date.UTC(2026, 10, 10, 6, 0);
+
+  function meteosat9Latitude(when) {
+    const cycles = (when.getTime() - PEAK_MS) / 1000 / SIDEREAL_DAY_S;
+    return INCLINATION_DEG * Math.cos(2 * Math.PI * cycles);
+  }
+
+  // The positions the join works view angles out from: the grid's, and the
+  // actual one (satellite_positions). The glint uses the last.
+  function positions(sat, when) {
+    const grid = [sat.grid[0], sat.grid[1], 0.0];
+    const lat = sat.inclined ? meteosat9Latitude(when) : 0.0;
+    return [grid, [sat.actual[0], sat.actual[1], lat]];
+  }
+
+  function viewZenith(lat, lon, satLon, satHeight, satLat) {
+    const latR = lat * RAD, satR = satLat * RAD;
+    const cosG = Math.sin(latR) * Math.sin(satR) + Math.cos(latR) * Math.cos(satR) * Math.cos((lon - satLon) * RAD);
+    const sinG = Math.sqrt(Math.max(1 - cosG * cosG, 0));
+    const ratio = EARTH_RADIUS / (EARTH_RADIUS + satHeight);
+    return Math.atan2(sinG, cosG - ratio) / RAD;
+  }
+
+  function viewAngle(lat, lon, pos) {
+    let a = -Infinity;
+    for (const p of pos) a = Math.max(a, viewZenith(lat, lon, p[0], p[1], p[2]));
+    return a;
+  }
+
+  // pyorbital.astronomy: jdays2000, gmst, sun_ecliptic_longitude, sun_ra_dec.
+  function sunDirection(when) {
+    const days = (when.getTime() - Date.UTC(2000, 0, 1, 12, 0)) / 86400000;
+    const t = days / 36525.0;
+    const theta = 67310.54841 + t * (876600 * 3600 + 8640184.812866 + t * (0.093104 - t * 6.2 * 10e-6));
+    const gmst = (((theta / 240.0) * RAD) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    const ma = (357.5291 + 35999.0503 * t - 0.0001559 * t * t - 0.00000048 * t * t * t) * RAD;
+    const l0 = 280.46645 + 36000.76983 * t + 0.0003032 * t * t;
+    const dl = (1.9146 - 0.004817 * t - 0.000014 * t * t) * Math.sin(ma) + (0.019993 - 0.000101 * t) * Math.sin(2 * ma) + 0.00029 * Math.sin(3 * ma);
+    const eclon = (l0 + dl) * RAD;
+    const eps = (23.0 + 26.0 / 60.0 + 21.448 / 3600.0 - (46.815 * t + 0.00059 * t * t - 0.001813 * t * t * t) / 3600) * RAD;
+    const x = Math.cos(eclon), y = Math.cos(eps) * Math.sin(eclon), z = Math.sin(eps) * Math.sin(eclon);
+    const r = Math.sqrt(1 - z * z);
+    const dec = Math.atan2(z, r);
+    const ra = 2 * Math.atan2(y, x + r);
+    const lon = ra - gmst;
+    return [Math.cos(dec) * Math.cos(lon), Math.cos(dec) * Math.sin(lon), Math.sin(dec)];
+  }
+
+  function satVector(p) {
+    const k = 1 + p[1] / EARTH_RADIUS, r = p[2] * RAD, l = p[0] * RAD;
+    return [k * Math.cos(r) * Math.cos(l), k * Math.cos(r) * Math.sin(l), k * Math.sin(r)];
+  }
+
+  // glint_penalty, for one point; `sat` is satVector of the last position.
+  function glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) {
+    const upDot = (v) => cosLat * (v[0] * cosLon + v[1] * sinLon) + v[2] * sinLat;
+    const sunUp = upDot(sun);
+    if (sunUp <= 0) return 0;
+    const satUp = upDot(sat);
+    const sunSat = sun[0] * sat[0] + sun[1] * sat[1] + sun[2] * sat[2];
+    const satSat = sat[0] * sat[0] + sat[1] * sat[1] + sat[2] * sat[2];
+    const cosGlint = (2 * sunUp * satUp - sunUp - sunSat) / Math.sqrt(satSat + 1 - 2 * satUp);
+    const glint = Math.acos(Math.min(1, Math.max(-1, cosGlint))) / RAD;
+    const near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
+    const day = Math.min(1, Math.max(0, sunUp / Math.sin(5 * RAD)));
+    return GLINT_PENALTY_DEG * near * day;
+  }
+
+  // A pixel's footprint on the ground, in km. The imager steps by a fixed
+  // angle, the pixel straight down (`km`) seen from `height` metres up. At
+  // view angle `zenith` the pixel is `slant / height` times as large across
+  // the line of sight and a further 1 / cos(zenith) along it. `size` is the
+  // side of the square of the same area.
+  function footprint(zenith, height, km) {
+    const R = EARTH_RADIUS, r = R + height, z = zenith * RAD;
+    const s = Math.sin(z), c = Math.cos(z);
+    const slant = Math.sqrt(r * r - R * R * s * s) - R * c;
+    const across = (km * slant) / height;
+    return { across, along: across / c, size: across / Math.sqrt(c), slant: slant / 1000 };
+  }
+
+  // blend's weights at one pixel. angle, penalty: one per satellite, NaN
+  // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG).
+  // Writes each one's share into `share`; returns the index of the
+  // lowest rank (which side of the Seam), or -1 where nothing sees it.
+  function shares(angle, penalty, share) {
+    const n = angle.length;
+    let best = Infinity, bestPenalty = 0, owner = -1;
+    for (let i = 0; i < n; i++) {
+      if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
+      const rank = angle[i] + penalty[i];
+      if (rank < best) { best = rank; bestPenalty = penalty[i]; owner = i; }
+    }
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      share[i] = 0;
+      if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
+      const rank = angle[i] + penalty[i];
+      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * Math.max(bestPenalty - penalty[i], 0);
+      let w = Math.min(1, Math.max(0, (best + reach - rank) / reach));
+      w = w * w * (3 - 2 * w) * Math.min(1, Math.max(1e-3, (MAX_VIEW_ZENITH_DEG - angle[i]) / LIMB_FADE_DEG));
+      w *= 1 - (1 - GLINT_WEIGHT) * penalty[i] / GLINT_PENALTY_DEG;
+      share[i] = w;
+      total += w;
+    }
+    if (total > 0) for (let i = 0; i < n; i++) share[i] /= total;
+    return owner;
+  }
+
+  const api = {
+    EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
+    SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, positions, viewZenith, viewAngle, sunDirection, satVector,
+    glintPenalty, shares,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Coverage = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

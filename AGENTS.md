@@ -21,6 +21,10 @@ Optimized GeoTIFFs and a static STAC catalogue.
   - what a Slot costs: "Measurements"
 - **`docs/adr/`** — the decisions that were trade-offs, with the alternatives
   they beat. Read the one on an area before changing how it works.
+- **`docs/coverage/`** — a page, opened from disk, that maps which satellite
+  each place in a Mosaic comes from and how large its pixel is there, for any
+  Slot. `core.js` copies the join's rules from `src/georing/mosaic.py`:
+  change the two together, as `tests/test_coverage.py` checks.
 
 ## Working here
 
