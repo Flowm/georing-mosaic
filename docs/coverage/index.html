@@ -69,6 +69,24 @@
   .px-key .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
   .px-key .ticks span::before { content: ""; position: absolute; left: 50%; top: -5px; height: 4px; border-left: 1px solid var(--muted); }
   .px-key .cap { color: var(--ink-2); font-size: 12.5px; }
+  .rule-box { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+  .rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .badge { font: 500 10.5px var(--font-data); letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-2); }
+  .badge.variant { color: var(--accent); border-color: var(--accent); }
+  .params { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; color: var(--ink-2); }
+  .params label { display: inline-flex; align-items: center; gap: 8px; }
+  .params input[type="range"] { width: min(180px, 45vw); }
+  .params input[type="number"] { width: 4.2em; font: 13px var(--font-data); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 4px; padding: 2px 4px; }
+  .params output { font: 13px var(--font-data); color: var(--ink); min-width: 3.2em; }
+  .params input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { font: 12.5px var(--font-body); color: var(--ink-2); background: transparent; border: 1px solid var(--rule); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .presets button:hover { border-color: var(--muted); color: var(--ink); }
+  .presets button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: var(--bg); }
+  .presets button small { color: var(--accent); font-family: var(--font-data); font-size: 10.5px; margin-left: 6px; letter-spacing: .04em; text-transform: uppercase; }
+  .rule-text { margin: 0; color: var(--ink-2); font-size: 13px; max-width: 95ch; }
+  .key .k-today { height: 0; border: 0; border-top: 2px dashed var(--ink); border-radius: 0; opacity: .7; }
+  .bar .was { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
   .grid-note { color: var(--ink-2); margin: 0; font-size: 13px; }
   .grid-note b { font-family: var(--font-data); font-weight: 500; color: var(--ink); }
   input[type="date"] { font: 13px var(--font-data); color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; }
@@ -175,7 +193,7 @@
       <button class="play" id="play" type="button">Play</button>
     </div>
     <div class="toggles">
-      <label><input type="checkbox" id="glint" checked> Glint rule</label>
+      <label><input type="checkbox" id="glint" checked> Glint and haze rule</label>
       <label><input type="checkbox" id="feather" checked> Feather the Seams</label>
       <label><input type="checkbox" id="lines" checked> Seam lines</label>
     </div>
@@ -193,6 +211,23 @@
     </div>
   </section>
 
+  <section class="rule-box" aria-labelledby="rule-h">
+    <div class="rule-head">
+      <h2 id="rule-h">Seam rule</h2>
+      <select id="rule" aria-label="Seam rule"></select>
+      <span class="badge" id="ruleBadge">the join</span>
+    </div>
+    <div class="presets" id="presets" aria-label="Presets"></div>
+    <div class="params">
+      <label id="pOffset" hidden>Offset <input type="range" id="offset" min="0" max="20" step="1" value="5"><output id="offsetOut">5°</output></label>
+      <label id="pGamma" hidden>γ <input type="range" id="gamma" min="0" max="1" step="0.05" value="0.5"><output id="gammaOut">0.50</output></label>
+      <label id="pFloor" hidden>Floor <input type="range" id="floor" min="0" max="70" step="1" value="55"><output id="floorOut">55°</output></label>
+      <label id="pSun" hidden>Sun from <input type="number" id="sunLow" min="0" max="60" step="1" value="25">° to <input type="number" id="sunHigh" min="1" max="70" step="1" value="40">°</label>
+      <label id="pToday" hidden><input type="checkbox" id="today" checked> Show the join's Seams</label>
+    </div>
+    <p class="rule-text" id="ruleText"></p>
+  </section>
+
   <div class="sats" id="sats" aria-label="Satellites: click one to leave its Disk out"></div>
 
   <div class="map" id="map">
@@ -208,7 +243,8 @@
   <div class="key" aria-label="Map key">
     <span id="kSeam"><i class="k-seam"></i>Seam, both blended</span>
     <span><i class="k-line"></i>Seam line, equal rank</span>
-    <span><i class="k-glint"></i>Owner looks into glint</span>
+    <span id="kToday" hidden><i class="k-today"></i>The join's Seam line</span>
+    <span><i class="k-glint"></i>Owner looks into glint or haze</span>
     <span><i class="k-term"></i>Sunset line</span>
     <span><i class="k-none"></i>No satellite within 85°</span>
     <span class="hint" id="kHint">Land is the full colour, sea a lighter tint. Hover or tap the map for the numbers.</span>
@@ -222,7 +258,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Satellite</th><th>View angle</th><th title="Footprint on the ground: across × along the line of sight">Pixel, km</th><th>Glint</th><th>Rank</th><th>Share</th></tr></thead>
+          <thead><tr><th>Satellite</th><th>View angle</th><th title="Footprint on the ground: across × along the line of sight">Pixel, km</th><th title="Glint and haze penalty">Penalty</th><th>Rank</th><th>Share</th></tr></thead>
           <tbody id="readout"></tbody>
         </table>
       </div>
@@ -243,13 +279,14 @@
   <section class="panel" aria-labelledby="rules-h">
     <h2 id="rules-h">How the join decides</h2>
     <dl class="rules">
-      <div><dt>Rank</dt><dd>The view angle from vertical, the larger of the grid's and the spacecraft's actual position, plus the glint penalty. The lowest rank owns the pixel.</dd></div>
-      <div><dt>Glint penalty</dt><dd><code>20°</code> where the view is within <code>30°</code> of the sun's mirror image, none beyond <code>45°</code>, faded in over the sun's first <code>5°</code> above the horizon.</dd></div>
-      <div><dt>Seam</dt><dd>A neighbour whose rank is within <code>5°</code> of the lowest feathers in, reaching <code>1°</code> further per degree of glint it is spared. A view under full glint keeps <code>20%</code> of its weight.</dd></div>
+      <div><dt>Rank</dt><dd>The view angle at which a 1 km pixel would be as large as the satellite's, cos(rank) = cos(view angle) / pixel km, the view angle the larger of the grid's and the spacecraft's actual position, plus the glint and haze penalties. The lowest rank owns the pixel.</dd></div>
+      <div><dt>Glint penalty</dt><dd><code>90°</code> where the view is within <code>10°</code> of the sun's mirror image, none beyond <code>40°</code> (a smooth step), faded in over the sun's first <code>5°</code> above the horizon.</dd></div>
+      <div><dt>Haze penalty</dt><dd>For the sunlit air the view looks through: <code>22°</code> per unit of (1 / cos(view angle) − 1) / sin(sun elevation) past <code>1</code>, the sun taken no lower than <code>5°</code>, the index <code>1.6×</code> with the sun behind the satellite (phase under <code>30°</code>) or ahead of it (over <code>90°</code>), with no cap, none by night (faded in from <code>−2°</code> to <code>2°</code> of sun).</dd></div>
+      <div><dt>Seam</dt><dd>A neighbour whose rank is within <code>5°</code> of the lowest feathers in, reaching <code>1°</code> further per degree of penalty it is spared, up to <code>20°</code>. A view with <code>20°</code> of penalty or more keeps <code>20%</code> of its weight.</dd></div>
       <div><dt>Limb</dt><dd>Beyond <code>85°</code> a Rendering is left out; its share fades over the last <code>5°</code>. A satellite alone at a pixel keeps its colour.</dd></div>
       <div><dt>Pixel on the ground</dt><dd>The imager steps by a fixed angle. Seen from slant range <code>d</code> instead of straight down from <code>h</code>, a pixel is <code>d/h</code> as wide across the line of sight and a further <code>1/cos</code> of the view angle along it. The size given is the side of a square of the same area.</dd></div>
     </dl>
-    <p class="src">The rules are ported from <code>georing.mosaic</code> (<code>view_angle</code>, <code>glint_penalty</code>, <code>blend</code>) into <code>docs/coverage/core.js</code>, and <code>tests/test_coverage.py</code> checks that the two agree. Grid positions are satpy's areas. Meteosat-9's latitude is modelled as a 7.1° swing once a sidereal day, fitted to the fix in the notes (7.1°N on 2026-11-10 06:00); it is within about half a degree of the second fix. The map is computed at 0.25° in latitude and longitude, equirectangular, where the Mosaic itself is Web Mercator and ends at 85°.</p>
+    <p class="src">The rules are ported from <code>georing.mosaic</code> (<code>view_angle</code>, <code>seam_rank</code>, <code>glint_penalty</code>, <code>haze_penalty</code>, <code>blend</code>) into <code>docs/coverage/core.js</code>, and <code>tests/test_coverage.py</code> checks that the two agree. Grid positions are satpy's areas. Meteosat-9's latitude is modelled as a 7.1° swing once a sidereal day, fitted to the fix in the notes (7.1°N on 2026-11-10 06:00); it is within about half a degree of the second fix. The map is computed at 0.25° in latitude and longitude, equirectangular, where the Mosaic itself is Web Mercator and ends at 85°.</p>
   </section>
 </div>
 
@@ -269,7 +306,9 @@
     cursor: { lat: 0.0, lon: 70.0 }, // the India Seam (ADR 0005)
     playing: false,
     mode: "sat", band: "red",
+    rule: { ...C.DEFAULT_RULE }, today: true,
   };
+  const variant = () => !C.isJoin(state.rule);
 
   // Pixel size, on a log scale from 0.5 to 12 km, in one blue ramp: light
   // is fine on a light page, dark is fine on a dark one.
@@ -390,6 +429,8 @@
     const on = state.enabled;
     const { W, H } = g;
     const owners = new Int8Array(W * H);
+    const todayOwners = variant() ? new Int8Array(W * H) : null;
+    const rk = new Float64Array(N), sh0 = new Float64Array(N), areaToday = new Float64Array(N);
     const glintMask = new Uint8ClampedArray(W * H * 4);
     const img = new ImageData(W, H);
     const px = img.data;
@@ -412,12 +453,18 @@
           if (v <= C.MAX_VIEW_ZENITH_DEG) seen++;
         }
         total += w;
-        if (!seen) { owners[k] = -1; unseen += w; continue; }
-        if (state.glint) {
-          const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
-          if (sunUp > 0) for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) p[i] = C.glintPenalty(cl, sl, co, so, sun, vec[i]);
+        if (!seen) { owners[k] = -1; if (todayOwners) todayOwners[k] = -1; unseen += w; continue; }
+        const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
+        if (state.glint && sunUp > Math.sin(C.HAZE_SUN_DEG[0] * RAD)) {
+          for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) p[i] = C.viewPenalty(cl, sl, co, so, sun, vec[i], a[i]);
         }
-        const owner = C.shares(a, p, sh);
+        let owner;
+        if (todayOwners) {
+          for (let i = 0; i < N; i++) rk[i] = C.rankOf(state.rule, SATS[i], a[i], p[i], sunUp);
+          owner = C.shares(a, p, sh, rk);
+          todayOwners[k] = C.shares(a, p, sh0);
+          for (let i = 0; i < N; i++) areaToday[i] += sh0[i] * w;
+        } else owner = C.shares(a, p, sh);
         owners[k] = owner;
         let r = 0, gg = 0, b = 0, top = 0, topI = owner;
         for (let i = 0; i < N; i++) {
@@ -444,7 +491,22 @@
         }
         const o = 4 * k;
         px[o] = r; px[o + 1] = gg; px[o + 2] = b; px[o + 3] = 255;
-        if (p[topI] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * p[topI] / C.GLINT_PENALTY_DEG); glinted += w; }
+        if (p[topI] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * Math.min(p[topI] / C.PENALTY_FEATHER_CAP_DEG, 1)); glinted += w; }
+      }
+    }
+    if (todayOwners && state.today) {
+      // The join's Seam lines, dashed, under the variant's.
+      const lineCol = theme.dark ? [255, 255, 255] : [20, 24, 32], mix = 0.75;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (((x + y) >> 1) % 3 === 2) continue;
+        const k = y * W + x, o = todayOwners[k];
+        if (o < 0) continue;
+        const right = x + 1 < W ? todayOwners[k + 1] : todayOwners[y * W];
+        const down = y + 1 < H ? todayOwners[k + W] : -1;
+        if ((right >= 0 && right !== o) || (down >= 0 && down !== o)) {
+          const q = 4 * k;
+          px[q] += (lineCol[0] - px[q]) * mix; px[q + 1] += (lineCol[1] - px[q + 1]) * mix; px[q + 2] += (lineCol[2] - px[q + 2]) * mix;
+        }
       }
     }
     if (state.lines) {
@@ -461,7 +523,7 @@
       }
     }
     last = { g, when, sun, pos, img, glintMask: new ImageData(glintMask, W, H),
-      stats: { area: Array.from(area, (v) => v / total), unseen: unseen / total, blended: blended / total, glinted: glinted / total,
+      stats: { area: Array.from(area, (v) => v / total), areaToday: todayOwners ? Array.from(areaToday, (v) => v / total) : null, unseen: unseen / total, blended: blended / total, glinted: glinted / total,
         meanSize: seenW > 0 ? sizeSum / seenW : NaN } };
     return last;
   }
@@ -640,20 +702,25 @@
     rows.push({ id: "none", label: "No satellite", pf: "", c: "" });
     box.innerHTML = rows.map((r) => `<div class="bar${r.id === "none" ? " none" : ""}" id="bar-${r.id}" style="--c:${r.c}">
         <span class="lbl">${r.label}${r.pf ? `<small>${r.pf}</small>` : ""}</span>
-        <span class="track"><span class="fill"></span></span><span class="val"></span></div>`).join("");
+        <span class="track"><span class="fill"></span><span class="was" hidden></span></span><span class="val"></span></div>`).join("");
   }
 
   function updateBars() {
     const st = last.stats;
-    const max = Math.max(...st.area, st.unseen, 0.01);
-    const set = (id, v) => {
+    const max = Math.max(...st.area, ...(st.areaToday || []), st.unseen, 0.01);
+    const set = (id, v, was) => {
       const el = $(`bar-${id}`);
       el.querySelector(".fill").style.width = `${(100 * v) / max}%`;
       el.querySelector(".val").textContent = pct(v);
+      const tick = el.querySelector(".was");
+      if (tick) {
+        tick.hidden = was == null;
+        if (was != null) { tick.style.left = `${(100 * was) / max}%`; tick.title = `Under the join: ${pct(was)}`; }
+      }
     };
-    st.area.forEach((v, i) => set(i, v));
+    st.area.forEach((v, i) => set(i, v, st.areaToday ? st.areaToday[i] : null));
     set("none", st.unseen);
-    $("shareSub").textContent = `Each satellite's weighted share of the surface. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
+    $("shareSub").textContent = `Each satellite's weighted share of the surface${st.areaToday ? `, under ${C.RULES[state.rule.rule].toLowerCase()}; the tick is its share under the join` : ""}. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
     const d = last.when;
     $("shareSlot").textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:00 UTC`;
   }
@@ -668,10 +735,12 @@
       const z = C.viewAngle(lat, lon, last.pos[i]);
       full.push(z);
       a[i] = state.enabled[i] ? z : NaN;
-      p[i] = state.glint && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG ? C.glintPenalty(cl, sl, co, so, sun, C.satVector(last.pos[i][1])) : 0;
+      p[i] = state.glint && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG ? C.viewPenalty(cl, sl, co, so, sun, C.satVector(last.pos[i][1]), z) : 0;
     }
-    const owner = C.shares(a, p, sh);
     const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
+    const rk = Array.from(a, (z, i) => C.rankOf(state.rule, SATS[i], z, p[i], sunUp));
+    const owner = C.shares(a, p, sh, rk);
+    const ownerToday = variant() ? C.shares(a, p, new Float64Array(N)) : owner;
     const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
     $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · sun ${sunElev.toFixed(0)}°`;
     const order = SATS.map((_, i) => i).sort((x, y) => full[x] - full[y]);
@@ -679,7 +748,7 @@
       const z = full[i], off = !state.enabled[i], beyond = z > C.MAX_VIEW_ZENITH_DEG;
       const zt = z >= 90 ? "below horizon" : `${z.toFixed(1)}°`;
       const pen = !off && !beyond ? (p[i] > 0.05 ? `+${p[i].toFixed(1)}°` : "—") : "";
-      const rank = !off && !beyond ? `${(z + p[i]).toFixed(1)}°` : "";
+      const rank = !off && !beyond ? `${rk[i].toFixed(1)}°` : "";
       const share = off ? "left out" : beyond ? "past limb" : pct(sh[i]);
       const cls = [off || beyond ? "off" : "", i === owner ? "owner" : ""].join(" ");
       let px = "";
@@ -701,12 +770,13 @@
       const parts = SATS.map((s, i) => [i, sh[i]]).filter(([, v]) => v > 0.005).sort((x, y) => y[1] - x[1]);
       if (parts.length === 1) verdict = `${SATS[owner].platform} alone makes this pixel.`;
       else verdict = `In a Seam: ${parts.map(([i, v]) => `${SATS[i].platform} ${pct(v)}`).join(", ")}.`;
-      if (p[owner] > 0.05) verdict += ` ${SATS[owner].platform} looks into the sun's glint here, yet still ranks lowest.`;
+      if (p[owner] > 0.05) verdict += ` ${SATS[owner].platform} looks into the sun's glint or a hazy slant here, yet still ranks lowest.`;
       else {
         const moved = SATS.map((_, i) => i).filter((i) => i !== owner && a[i] <= C.MAX_VIEW_ZENITH_DEG && a[i] < a[owner] && p[i] > 0.05);
-        if (moved.length) verdict += ` By view angle alone ${SATS[moved[0]].platform} would own it; its glint hands it over.`;
+        if (moved.length) verdict += ` By view angle alone ${SATS[moved[0]].platform} would own it; its glint or haze hands it over.`;
       }
     }
+    if (owner >= 0 && ownerToday >= 0 && ownerToday !== owner) verdict += ` The join gives it to ${SATS[ownerToday].platform}.`;
     $("verdict").textContent = verdict;
   }
 
@@ -737,6 +807,65 @@
   $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; schedule(); });
   $("feather").addEventListener("change", (e) => { state.feather = e.target.checked; schedule(); });
   $("lines").addEventListener("change", (e) => { state.lines = e.target.checked; schedule(); });
+  function describeRule() {
+    const r = state.rule;
+    const texts = {
+      steepest: "A variant: each place comes from the satellite that sees it most steeply, glint included. This was the join from 18 to 25 November (ADR 0005).",
+      pixel: C.isJoin(r)
+        ? "Each place comes from the satellite whose pixel is finest there: Meteosat-9's view ranks as the angle at which a 1 km pixel would be as large as its 3 km one, cos(rank) = cos(view angle) / 3, glint included. This is the join (ADR 0007)."
+        : `A variant: each view ranks as the angle at which a pixel ${r.gamma === 0 ? "" : `${(3 ** r.gamma).toFixed(2)}× finer `}would be as large, cos(rank) = cos(view angle) / 3^γ for Meteosat-9's 3 km against the others' 1 km. γ 1 is the join; γ 0 the steepest view.`,
+      floor: `A variant: Meteosat-9's rank, glint included, never counts below ${r.floor}°, so a finer neighbour takes what it sees within ${r.floor}°; beyond that the steepest view decides.`,
+      dayfloor: `A variant: the floor of ${r.floor}° on Meteosat-9's rank applies while the sun is up: in full above ${r.sunHigh}°, faded out by ${r.sunLow}°. At dawn, dusk and night the steepest view decides.`,
+      offset: `A variant: Meteosat-9's view counts ${r.offset}° more slanted than it is, day and night, so where two satellites look in at about the same angle the one with finer pixels wins.` +
+        (r.floor > 0 ? ` By day its rank also counts no lower than ${r.floor}°, so a finer neighbour takes what it sees within ${r.floor}°: in full with the sun above ${r.sunHigh}°, none below ${r.sunLow}°.` : ""),
+    };
+    $("ruleText").textContent = texts[r.rule];
+    $("ruleBadge").textContent = variant() ? "variant, not in the join" : "the join";
+    $("ruleBadge").classList.toggle("variant", variant());
+    $("pGamma").hidden = r.rule !== "pixel";
+    $("pOffset").hidden = r.rule !== "offset";
+    $("pFloor").hidden = !(r.rule === "floor" || r.rule === "dayfloor" || r.rule === "offset");
+    $("pSun").hidden = !(r.rule === "dayfloor" || (r.rule === "offset" && r.floor > 0));
+    $("offsetOut").textContent = `${r.offset}°`;
+    document.querySelectorAll("#presets button").forEach((b, i) => {
+      const p = PRESETS[i].rule;
+      b.setAttribute("aria-pressed", String(Object.keys(p).every((k) => state.rule[k] === p[k])));
+    });
+    $("pToday").hidden = !variant();
+    $("kToday").hidden = !(variant() && state.today);
+    $("gammaOut").textContent = r.gamma.toFixed(2);
+    $("floorOut").textContent = r.floor > 0 ? `${r.floor}°` : "none";
+  }
+  // Presets: the join and the rules being weighed against it.
+  const PRESETS = [
+    { label: "The join", rule: { rule: "pixel", gamma: 1 } },
+    { label: "Steepest view", note: "until 25 Nov", rule: { rule: "steepest" } },
+    { label: "Offset 5° and floor 55° by day", rule: { rule: "offset", offset: 5, floor: 55, sunLow: 25, sunHigh: 40 } },
+    { label: "Offset 5°", rule: { rule: "offset", offset: 5, floor: 0 } },
+    { label: "Floor 55° by day", rule: { rule: "dayfloor", floor: 55, sunLow: 25, sunHigh: 40 } },
+  ];
+  function syncInputs() {
+    const r = state.rule;
+    $("rule").value = r.rule; $("gamma").value = r.gamma; $("floor").value = r.floor; $("offset").value = r.offset;
+    $("sunLow").value = r.sunLow; $("sunHigh").value = r.sunHigh;
+  }
+  $("presets").innerHTML = PRESETS.map((p, i) => `<button type="button" id="preset-${i}" aria-pressed="false">${p.label}${p.note ? `<small>${p.note}</small>` : ""}</button>`).join("");
+  PRESETS.forEach((p, i) => $(`preset-${i}`).addEventListener("click", () => {
+    state.rule = { ...C.DEFAULT_RULE, ...p.rule }; syncInputs(); describeRule(); schedule();
+  }));
+  $("rule").innerHTML = Object.entries(C.RULES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  $("rule").addEventListener("change", (e) => { state.rule.rule = e.target.value; describeRule(); schedule(); });
+  $("gamma").addEventListener("input", (e) => { state.rule.gamma = Number(e.target.value); describeRule(); schedule(); });
+  $("floor").addEventListener("input", (e) => { state.rule.floor = Number(e.target.value); describeRule(); schedule(); });
+  $("offset").addEventListener("input", (e) => { state.rule.offset = Number(e.target.value); describeRule(); schedule(); });
+  const sunInput = () => {
+    let lo = Number($("sunLow").value), hi = Number($("sunHigh").value);
+    if (!(hi > lo)) hi = lo + 1;
+    state.rule.sunLow = lo; state.rule.sunHigh = hi; describeRule(); schedule();
+  };
+  $("sunLow").addEventListener("change", sunInput);
+  $("sunHigh").addEventListener("change", sunInput);
+  $("today").addEventListener("change", (e) => { state.today = e.target.checked; describeRule(); schedule(); });
   $("mode").addEventListener("change", (e) => { state.mode = e.target.value; updateKey(); schedule(); });
   $("band").addEventListener("change", (e) => { state.band = e.target.value; updateKey(); schedule(); });
 
@@ -780,6 +909,7 @@
   buildBars();
   buildPxKey();
   updateKey();
+  describeRule();
   render(0.5);
   render(0.25);
 })();

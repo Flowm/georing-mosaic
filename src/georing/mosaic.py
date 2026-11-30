@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from georing.satellites import SATELLITE_SET
+
 EARTH_RADIUS = 6378137.0
 HALF_WORLD = np.pi * EARTH_RADIUS  # Web Mercator spans +-20037508.34 m
 TILE = 512
@@ -17,7 +19,8 @@ TILE = 512
 # count on it (ADR 0001).
 ZOOM = 8
 # Half-width of the Seam: two satellites are feathered into each other where
-# their view angles differ by less than this. Chosen on real Slots; see the plan.
+# their ranks (seam_rank, with the glint penalty) differ by less than this.
+# Chosen on real Slots; see the plan.
 SEAM_WIDTH_DEG = 5.0
 # Beyond this view angle a Rendering is smeared along the limb and is left out.
 MAX_VIEW_ZENITH_DEG = 85.0
@@ -27,15 +30,42 @@ LIMB_FADE_DEG = 5.0
 # Where a satellite looks into the sun's reflection on the sea, its view counts
 # as this many degrees more slanted when the Seam is drawn: a neighbour that
 # sees the place without glint takes it, and no glint patch is cut off at a
-# Seam. Full within the first glint angle, none beyond the second; see the plan.
-GLINT_PENALTY_DEG = 20.0
-GLINT_ANGLE_DEG = (30.0, 45.0)
+# Seam. Full within the first glint angle, none beyond the second, on a smooth
+# step: about a degree per level the glint brightens clear sea by (GOES-East
+# on 2026-11-19, the notes), so that it weighs against the haze penalty below
+# in the same units (ADR 0007).
+GLINT_PENALTY_DEG = 90.0
+GLINT_ANGLE_DEG = (10.0, 40.0)
 # Where glint moved the Seam it lies in the glint, and a 5-degree feather drew
 # an edge across it. There a neighbour without glint feathers into the glinting
 # view over this many more degrees per degree of penalty, and a view at the
 # full penalty keeps this much of its weight: the glint fades out instead.
 GLINT_FEATHER = 1.0
 GLINT_WEIGHT = 0.2
+# Where a satellite looks through a long slant of sunlit air, its view counts
+# as more slanted too: the Recipe leaves the light the air scatters into the
+# view as a milky veil, and at twilight as a band of colour (ADR 0007). The
+# haze index is (1 / cos(view angle) - 1) / sin(sun elevation), the sun taken
+# no lower than HAZE_SUN_FLOOR_DEG, times 1 + HAZE_PHASE where the sun stands
+# behind the satellite or ahead of it: the phase angle between the two, seen
+# from the ground, ramps it in from the first of HAZE_HOT_SPOT_DEG and of
+# HAZE_FORWARD_DEG to full at the second. Past HAZE_START
+# the view counts HAZE_DEG_PER_UNIT degrees more slanted per unit of the index,
+# with no cap, faded in as the sun rises over HAZE_SUN_DEG: by night
+# the Rendering is infrared and the air does not show. Fitted on clear sea,
+# where a neighbour's Rendering is brighter than Meteosat-9's steep view by
+# about 22 levels per unit of the index past 0.6; see the notes.
+HAZE_START = 1.0
+HAZE_DEG_PER_UNIT = 22.0
+HAZE_SUN_FLOOR_DEG = 5.0
+HAZE_SUN_DEG = (-2.0, 2.0)
+HAZE_PHASE = 0.6
+HAZE_HOT_SPOT_DEG = (40.0, 30.0)
+HAZE_FORWARD_DEG = (70.0, 90.0)
+# A Seam widens toward, and a view loses weight to, a neighbour with less
+# penalty by at most this much of the difference, glint and haze together:
+# a large haze penalty decides who takes a place, not how wide the feather is.
+PENALTY_FEATHER_CAP_DEG = 20.0
 # WebP quality of the published Mosaic (ADR 0004).
 QUALITY = 90
 CHUNK = 2048
@@ -84,7 +114,8 @@ def glint_penalty(
     ``lat`` is a column and ``lon`` a row, as for `view_zenith`; ``sun`` is
     `sun_direction`. The glint angle is that between the view and the sun's
     mirror image in level ground. The penalty is ``GLINT_PENALTY_DEG``
-    within the first of ``GLINT_ANGLE_DEG``, none beyond the second, and
+    within the first of ``GLINT_ANGLE_DEG``, none beyond the second (on a
+    smooth step), and
     fades in as the sun rises the first 5 degrees: with the sun below the
     horizon there is no glint.
     """
@@ -108,20 +139,85 @@ def glint_penalty(
     cos_glint = (2 * sun_up * sat_up - sun_up - float(sun @ sat)) / np.sqrt(float(sat @ sat) + 1 - 2 * sat_up)
     glint = np.degrees(np.arccos(np.clip(cos_glint, -1.0, 1.0)))
     near = np.clip((GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0]), 0.0, 1.0)
+    near = near * near * (3.0 - 2.0 * near)
     day = np.clip(sun_up / np.sin(np.radians(5.0)), 0.0, 1.0)
     return (GLINT_PENALTY_DEG * near * day).astype(np.float32)
 
 
-def blend(layers: list[tuple[np.ndarray, np.ndarray, np.ndarray]], width: float = SEAM_WIDTH_DEG) -> np.ndarray:
-    """Blend RGBA ``layers`` of ``(view angle, rgba, rank)`` into one RGBA array.
+# Each position's colour pixel straight down, in km (satellites.Satellite.pixel_km).
+PIXEL_KM = {sat.position: sat.pixel_km for sat in SATELLITE_SET}
 
-    ``rank`` is the angle the view counts as when the Seam is drawn: the
-    view angle with `glint_penalty` added. Each pixel comes from the
+
+def seam_rank(zenith: np.ndarray, pixel_km: float) -> np.ndarray:
+    """Return the view angle at which a 1 km imager's pixel is as large as this one's (ADR 0007).
+
+    A pixel's footprint grows about as 1 / cos of the view angle, so one of
+    ``pixel_km`` seen at ``zenith`` is as large as a 1 km one seen at
+    arccos(cos(zenith) / pixel_km). For a 1 km imager it is the view angle
+    itself; Meteosat-9's 3 km straight down counts as 70.5 degrees.
+    """
+    if pixel_km == 1:
+        return zenith
+    cos = np.cos(np.radians(zenith, dtype=np.float32)) / np.float32(pixel_km)
+    return np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).astype(np.float32)
+
+
+def haze_penalty(
+    lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
+    sat_lon: float, sat_height: float, sat_lat: float = 0.0,
+) -> np.ndarray:
+    """Return how many degrees a view counts as more slanted for the sunlit air it looks through.
+
+    ``lat`` is a column and ``lon`` a row, as for `view_zenith`; ``zenith``
+    is the view angle on their grid and ``sun`` is `sun_direction`. See
+    ``HAZE_START`` for the index; none by night.
+    """
+    lat_r = np.radians(lat, dtype=np.float32)[:, None]
+    lon_r = np.radians(lon, dtype=np.float32)[None, :]
+    up = (np.cos(lat_r) * np.cos(lon_r), np.cos(lat_r) * np.sin(lon_r), np.sin(lat_r) * np.ones_like(lon_r))
+    sx, sy, sz = (float(c) for c in sun)
+    sun_up = up[0] * sx + up[1] * sy + up[2] * sz
+    elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
+    day = np.clip((elevation - HAZE_SUN_DEG[0]) / (HAZE_SUN_DEG[1] - HAZE_SUN_DEG[0]), 0.0, 1.0)
+    if not day.any():
+        return np.zeros(np.broadcast_shapes(sun_up.shape, zenith.shape), dtype=np.float32)
+    sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)
+    k = 1 + sat_height / EARTH_RADIUS
+    view = (k * np.cos(sat_r) * np.cos(sat_l) - up[0], k * np.cos(sat_r) * np.sin(sat_l) - up[1], k * np.sin(sat_r) - up[2])
+    norm = np.sqrt(view[0] ** 2 + view[1] ** 2 + view[2] ** 2)
+    phase = np.degrees(np.arccos(np.clip((view[0] * sx + view[1] * sy + view[2] * sz) / norm, -1.0, 1.0)))
+    def ramp(edge):  # 0 at edge[0], 1 at edge[1]
+        return np.clip((phase - edge[0]) / (edge[1] - edge[0]), 0.0, 1.0)
+
+    hot, forward = ramp(HAZE_HOT_SPOT_DEG), ramp(HAZE_FORWARD_DEG)
+    slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
+    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (1 + HAZE_PHASE * (hot + forward))
+    haze = HAZE_DEG_PER_UNIT * np.maximum(index - HAZE_START, 0.0)
+    return (day * haze).astype(np.float32)
+
+
+def view_penalty(
+    lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
+    sat_lon: float, sat_height: float, sat_lat: float = 0.0,
+) -> np.ndarray:
+    """Return the degrees a view counts as more slanted for scattered light: `glint_penalty` plus `haze_penalty`."""
+    return (glint_penalty(lat, lon, sun, sat_lon, sat_height, sat_lat)
+            + haze_penalty(lat, lon, zenith, sun, sat_lon, sat_height, sat_lat))
+
+
+def blend(
+    layers: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]], width: float = SEAM_WIDTH_DEG
+) -> np.ndarray:
+    """Blend RGBA ``layers`` of ``(view angle, rgba, rank, penalty)`` into one RGBA array.
+
+    ``rank`` is the angle the view counts as when the Seam is drawn:
+    `seam_rank` with the `view_penalty` added. Each pixel comes from the
     satellite of the lowest rank. Where another satellite's rank is within
     ``width`` degrees of that, the two are feathered into each other. Where
-    the lowest rank carries more glint penalty than another, that one reaches
+    the lowest rank carries more penalty than another, that one reaches
     ``GLINT_FEATHER`` degrees further per degree of the difference, and each
-    view's weight drops toward ``GLINT_WEIGHT`` with its penalty. Each one's
+    view's weight drops toward ``GLINT_WEIGHT`` with its penalty, both up to
+    ``PENALTY_FEATHER_CAP_DEG`` of it. Each one's
     share also fades out over the last ``LIMB_FADE_DEG`` of its view
     angle before ``MAX_VIEW_ZENITH_DEG``; beyond it a layer is transparent,
     as `join_renderings` reads it. A satellite with no data at a pixel takes
@@ -130,19 +226,18 @@ def blend(layers: list[tuple[np.ndarray, np.ndarray, np.ndarray]], width: float 
     """
     best = np.full(layers[0][0].shape, np.inf, dtype=np.float32)
     best_penalty = np.zeros(best.shape, dtype=np.float32)
-    for angle, rgba, rank in layers:
+    for _, rgba, rank, penalty in layers:
         lower = (rgba[3] > 0) & (rank < best)
         best[lower] = rank[lower]
-        best_penalty[lower] = (rank - angle)[lower]
+        best_penalty[lower] = np.broadcast_to(penalty, best.shape)[lower]
     colour = np.zeros((3, *best.shape), dtype=np.float32)
     opacity = np.zeros(best.shape, dtype=np.float32)
     weight = np.zeros(best.shape, dtype=np.float32)
-    for angle, rgba, rank in layers:
-        penalty = rank - angle
-        reach = width + GLINT_FEATHER * np.maximum(best_penalty - penalty, 0.0)
+    for angle, rgba, rank, penalty in layers:
+        reach = width + GLINT_FEATHER * np.clip(best_penalty - penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
         w = np.clip((best + reach - rank) / reach, 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w) * np.clip((MAX_VIEW_ZENITH_DEG - angle) / LIMB_FADE_DEG, 1e-3, 1.0)
-        w *= 1.0 - (1.0 - GLINT_WEIGHT) * penalty / GLINT_PENALTY_DEG
+        w *= 1.0 - (1.0 - GLINT_WEIGHT) * np.minimum(penalty / PENALTY_FEATHER_CAP_DEG, 1.0)
         w[rgba[3] == 0] = 0.0
         wa = w * rgba[3]
         colour += wa * rgba[:3]
@@ -201,8 +296,9 @@ def join_renderings(
     ``renders`` maps each contributing position to its render. A position
     left out is a missing Disk: the others fill what they can see. Beyond
     ``MAX_VIEW_ZENITH_DEG`` a Rendering is smeared along the limb and is left out.
-    Each pixel comes from the satellite that sees it most steeply, unless it
-    looks into the sun's reflection there at ``slot`` (``blend``).
+    Each pixel comes from the satellite whose pixel there is finest by
+    `seam_rank`, unless it looks into the sun's reflection or through a long
+    slant of sunlit air there at ``slot`` (`view_penalty`, ``blend``). A position the Satellite set does not name counts as 1 km.
     """
     import rasterio
     from rasterio.enums import ColorInterp, Resampling
@@ -244,6 +340,7 @@ def join_renderings(
         window = Window(col, row, CHUNK, CHUNK)
         lat, lon = lat_all[row : row + CHUNK], lon_all[col : col + CHUNK]
         zeniths = {p: view_angle(lat, lon, orbits[p]) for p in renders}
+        ranks = {p: seam_rank(zeniths[p], PIXEL_KM.get(p, 1.0)) for p in renders}
         layers = []
         best = np.full((CHUNK, CHUNK), np.inf, dtype=np.float32)
         seen = [p for p in renders if zeniths[p].min() < MAX_VIEW_ZENITH_DEG]
@@ -252,19 +349,20 @@ def join_renderings(
         if len(seen) == 1:
             penalties = {seen[0]: np.float32(0.0)}
         else:
-            penalties = {p: glint_penalty(lat, lon, sun, *orbits[p][-1]) for p in seen}
+            penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1]) for p in seen}
         # How far a Seam reaches here at most (blend).
-        reach = SEAM_WIDTH_DEG + GLINT_FEATHER * np.maximum.reduce(list(penalties.values()))
-        # Steepest view first, so that most chunks read one satellite only.
-        for position in sorted(seen, key=lambda p: zeniths[p].min()):
+        reach = SEAM_WIDTH_DEG + GLINT_FEATHER * np.minimum(
+            np.maximum.reduce(list(penalties.values())), PENALTY_FEATHER_CAP_DEG)
+        # Lowest rank first, so that most chunks read one satellite only.
+        for position in sorted(seen, key=lambda p: ranks[p].min()):
             zenith = zeniths[position]
-            rank = zenith + penalties[position]
+            rank = ranks[position] + penalties[position]
             if (rank >= best + reach).all():
                 continue  # outside every Seam with a lower rank
             rgba = warped()[position].read(window=window)
             rgba[3][zenith > MAX_VIEW_ZENITH_DEG] = 0  # smeared along the limb (blend)
             if rgba[3].any():
-                layers.append((zenith, rgba, rank))
+                layers.append((zenith, rgba, rank, penalties[position]))
                 np.minimum(best, np.where(rgba[3] > 0, rank, np.inf), out=best)
         if not layers:
             return window, None

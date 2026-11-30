@@ -16,6 +16,9 @@ class Satellite:
     platform: str
     reader: str
     expected_files: int = 0
+    # Its colour bands' pixel straight down, in km, as the join ranks its view
+    # (georing.mosaic.seam_rank): the others' blue and green are 1 km.
+    pixel_km: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,7 @@ SATELLITE_SET: tuple[Satellite, ...] = (
         collections=("EO:EUM:DAT:MSG:HRSEVIRI-IODC",),
         entries=r"\.nat$",
         expected_files=1,
+        pixel_km=3.0,
     ),
 )
 

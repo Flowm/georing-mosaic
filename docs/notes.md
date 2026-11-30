@@ -989,6 +989,89 @@ the high-cloud layer can ignore.
   steeply. The glare penalty tried before it (ADR 0005, considered options),
   which cost 0.03 s per chunk and satellite: at 18:00 on 2026-11-17 it
   drew the GOES-East and MTG-I1 Seam as a hard line over the Atlantic.
+- Pixel size in the rank, 2026-11-24/25 (ADR 0007): Meteosat-9's 3 km
+  counted as 1 km at arccos(cos(view angle) / 3), the glint penalty added,
+  feather and limb as before. Joined over 10–110°E from the same Renderings
+  as the steepest view, with the Seam metric above (here at full
+  resolution) and visible detail as the mean luminance gradient where the
+  sun is over 15°:
+
+  | Slot | Meteosat-9's share of 10–110°E | MTG-I1 Seam | Himawari Seam |
+  |---|---|---|---|
+  | 2026-11-17 08:00 | 75.1% → 15.8% | 15.5 → 33.1 | 28.6 → 35.9 |
+  | 2026-11-23 03:00 | 61.6% → 25.4% | 26.1 → 65.6 | 31.7 → 67.7 |
+  | 2026-11-23 08:00 | 75.9% → 16.0% | 19.2 → 30.5 | 24.7 → 38.9 |
+  | 2026-11-23 14:00 | 60.7% → 14.8% | 19.4 → 39.5 | 18.8 → 24.3 |
+  | 2026-11-24 07:00 | 72.3% → 13.3% | 17.2 → 28.7 | 25.3 → 33.2 |
+  | 2026-11-24 10:00 | 72.8% → 23.1% | 21.0 → 39.4 | 30.5 → 46.1 |
+  | 2026-11-24 13:00 | 61.0% → 17.9% | 27.0 → 52.5 | 25.3 → 24.5 |
+
+  Detail at midday (four Slots) rose ×2.22 over 23–48°E, ×2.35 over
+  20–60°E 35–55°N, ×1.63 over 15–60°E 30–55°S, ×2.08 over 83–93°E and
+  ×2.05 over 60–95°E 30–50°N. By eye: Crimea, Turkey, the Ethiopian Rift and
+  Tibet sharp at MTG-I1's and Himawari's pixels; Bangladesh at 08:00 on
+  2026-11-23 in Himawari's view at 62°, browner sun-glinted water and haze,
+  where Meteosat-9's at 56° was clear. Against it on 16 Slots, an offset of
+  5° with a floor of 55° by day (sun 25–40°) handed over 17% at midday and
+  raised the Seams by 2–4 levels, detail ×1.2–×1.5; an offset of 10° raised
+  the dusk Seam 8 levels. The published Mosaics of 2026-11-23/24 matched
+  the experimental steepest-view join to within WebP loss (mean 1.1 levels).
+- Pixel size alone on a test stack, 2026-11-25 00:00 to 11-29 00:00 (prefix
+  `geo-test`, 97 Slots beside `geo` from the main branch), over 10–110°E and
+  60°S–60°N at 4.9 km: the two differ by more than 20 levels on 21–27% of the
+  ground seen from 04:00 to 14:00 and 12–15% at night. By day 7–10% of it is
+  more than 25 levels brighter in `geo-test` where `geo` shows it dark (05:00
+  to 13:00; 1–4% at 02–04 and 14–15, none at night); detail at 4.9 km is
+  1.00–1.12 times `geo`'s. By eye: a milky band over the Arabian Sea and
+  India from 05:00 to 10:00 (MTG-I1 and Himawari at 55–75° from vertical), a
+  white band down 55–70°E at 12:00–13:00 (MTG-I1 with the sun behind it), a
+  dark stripe along East Africa at 03:00 (MTG-I1's glint penalty fading in
+  with a sun 1–7° up, at a view of 50–54°), a cyan one over Madagascar at
+  15:00 (MTG-I1's twilight at 50–57°, the sun 3–5° up), and neighbours'
+  glint kept: 20° of glint penalty cannot outweigh Meteosat-9's 70.5°. In
+  `geo` Meteosat-9's own glint shows every morning as a flat grey disk at
+  3 km (65–75°E, 05:00–08:00). At night slanted infrared views lift dark
+  ground by 3–9 levels at 60–75° and dim the city lights a little.
+- Haze in a slanted view, against Meteosat-9's steep one (20 Slots of
+  Renderings, 2026-06-21 to 11-24; 4.2 million blocks of 10 km where
+  Meteosat-9 sees within 45°): on clear sea (Meteosat-9 under 45 levels and
+  even) with the sun over 15° and no glint, a neighbour is brighter by a
+  median of 9 levels at an index (1 / cos(view angle) − 1) / sin(sun
+  elevation) of 0.9–1.2, 17 at 1.2–1.6, 33 at 1.6–2.2, 44 at 2.2–3, 61 at
+  3–5 and 93 above; its contrast at 10 km falls to 0.88, 0.80, 0.74, 0.68
+  and 0.52 of Meteosat-9's. Meteosat-9's own clear sea stays at 31–38 levels
+  down to a sun of 15°. At index 0.7–1.6 the excess depends on the phase
+  angle between sun and satellite seen from the ground: 28–39 under 25°
+  (the sun behind the satellite), at most 11 at 35–70°, 18–38 over 70° (toward
+  the sun). In glint (the old penalty above 0) a neighbour was 19–75 levels
+  brighter. By night a neighbour lifts dark ground by 2 levels at views
+  under 55° and 5–9 at 60–75°.
+- The scattered-light penalty (ADR 0007) against the steepest view and pixel
+  size alone, joined from the same Renderings over 10–110°E on 12 Slots
+  (2026-11-17 06:00; 11-23 03, 08, 14; 11-24 07, 10, 13; 11-28 03, 06, 09,
+  12, 15). "Lifted" is the share of dark sea (the darkest Rendering under 45
+  levels, sun over 5°) where the join lies more than 20 levels above that
+  darkest Rendering, at 2.4 km; Seams as above.
+
+  | | steepest view | pixel size | penalty |
+  |---|---|---|---|
+  | Meteosat-9's share | 61–76% | 13–26% | 24–56% |
+  | MTG-I1 Seam | 15.2–28.9 | 28.7–65.6 | 20.3–33.7 |
+  | Himawari Seam | 18.2–35.8 | 18.9–67.7 | 19.5–36.4 |
+  | lifted, 03:00 | 13.5–15.3% | 37.3–37.7% | 5.0–5.6% |
+  | lifted, 06:00–10:00 | 2.3–7.6% | 38.2–53.2% | 10.7–16.3% |
+  | lifted, 12:00–13:00 | 5.1–10.5% | 56.7–76.2% | 8.6–11.4% |
+  | lifted, 14:00–15:00 | 12.5–14.9% | 56.7–84.6% | 18.3–19.7% |
+
+  Detail by day (mean luminance gradient at full resolution) against the
+  steepest view, by zone: 0.92–2.30, most often 1.1–1.7; pixel size alone
+  1.0–2.8. Tried and left: glint at 20° (Meteosat-9's glint disk stays),
+  glint at 50° from 30° to 45° (a lifted ring of clear sea around it), haze
+  without the phase (21% lifted at 13:00 on 11-24 against 12%), haze capped
+  at 80° (a twilight band south of Madagascar at 15:00 on 11-28; 22–25%
+  lifted at dusk). The join, run as `georing.mosaic`, matched the experiment
+  to a mean of 0.05–0.19 levels on whole Mosaics of 11-28 06:00, 12:00 and
+  15:00, and took 277–350 s on 32 threads against 217 s before.
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in
@@ -1087,6 +1170,15 @@ client to one version: a client newer than a self-hosted server is unsupported.
 - On Prefect Cloud every log line counts toward a rate limit.
 
 ## COG, writing and reading
+
+**Served through Cloudflare (2026-11-29)**
+- `s.satvis.space` serves the bucket through Cloudflare with
+  `cache-control: max-age=3600`. A HEAD of a replaced Mosaic shows the new
+  object (`cf-cache-status: DYNAMIC`); a range GET of it, as GDAL makes, came
+  from the cache (`HIT`, `age: 6882`) with the old `last-modified` and ETag,
+  also with a query string added. Slot 2026-11-29 06:00 of `geo-test`, built
+  again three times from 07:27 to 09:10, read as its 06:34 version through
+  the domain, and as the new one through the S3 API.
 
 **Writing (GDAL COG driver; rasterio 1.5.2 bundles GDAL 3.12.2 with WebP)**
 - `TILING_SCHEME=GoogleMapsCompatible` reprojects to Web Mercator and aligns

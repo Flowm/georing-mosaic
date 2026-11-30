@@ -6,10 +6,19 @@
   const SEAM_WIDTH_DEG = 5.0;
   const MAX_VIEW_ZENITH_DEG = 85.0;
   const LIMB_FADE_DEG = 5.0;
-  const GLINT_PENALTY_DEG = 20.0;
-  const GLINT_ANGLE_DEG = [30.0, 45.0];
+  const GLINT_PENALTY_DEG = 90.0;
+  const GLINT_ANGLE_DEG = [10.0, 40.0];
   const GLINT_FEATHER = 1.0;
   const GLINT_WEIGHT = 0.2;
+  // haze_penalty's constants (georing.mosaic).
+  const HAZE_START = 1.0;
+  const HAZE_DEG_PER_UNIT = 22.0;
+  const HAZE_SUN_FLOOR_DEG = 5.0;
+  const HAZE_SUN_DEG = [-2.0, 2.0];
+  const HAZE_PHASE = 0.6;
+  const HAZE_HOT_SPOT_DEG = [40.0, 30.0];
+  const HAZE_FORWARD_DEG = [70.0, 90.0];
+  const PENALTY_FEATHER_CAP_DEG = 20.0;
   const RAD = Math.PI / 180;
   const SIDEREAL_DAY_S = 86164.0905;
 
@@ -19,7 +28,7 @@
     { position: "goes-west", label: "GOES-West", platform: "GOES-18", grid: [-137.0, 35786023], actual: [-137.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
     { position: "goes-east", label: "GOES-East", platform: "GOES-19", grid: [-75.0, 35786023], actual: [-75.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
     { position: "meteosat-0", label: "Meteosat 0°", platform: "MTG-I1", grid: [0.0, 35786400], actual: [0.0, 35786400], km: { red: 0.5, blue: 1, ir: 1 } },
-    { position: "meteosat-iodc", label: "Meteosat IODC", platform: "Meteosat-9", grid: [45.5, 35785831], actual: [46.1, 35785831], km: { red: 3, blue: 3, ir: 3 }, inclined: true },
+    { position: "meteosat-iodc", label: "Meteosat IODC", platform: "Meteosat-9", grid: [45.5, 35785831], actual: [46.1, 35785831], km: { red: 3, blue: 3, ir: 3 }, inclined: true, coarse: 3 },
     { position: "himawari", label: "Himawari", platform: "Himawari-9", grid: [140.7, 35785863], actual: [140.7, 35785863], km: { red: 0.5, blue: 1, ir: 2 } },
   ];
 
@@ -102,9 +111,31 @@
     const satSat = sat[0] * sat[0] + sat[1] * sat[1] + sat[2] * sat[2];
     const cosGlint = (2 * sunUp * satUp - sunUp - sunSat) / Math.sqrt(satSat + 1 - 2 * satUp);
     const glint = Math.acos(Math.min(1, Math.max(-1, cosGlint))) / RAD;
-    const near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
+    let near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
+    near = near * near * (3 - 2 * near);
     const day = Math.min(1, Math.max(0, sunUp / Math.sin(5 * RAD)));
     return GLINT_PENALTY_DEG * near * day;
+  }
+
+  // haze_penalty, for one point at view angle `zenith`; `sat` as above.
+  function hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith) {
+    const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
+    const sunUp = up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2];
+    const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
+    const day = Math.min(1, Math.max(0, (elevation - HAZE_SUN_DEG[0]) / (HAZE_SUN_DEG[1] - HAZE_SUN_DEG[0])));
+    if (!(day > 0)) return 0;
+    const v = [sat[0] - up[0], sat[1] - up[1], sat[2] - up[2]];
+    const norm = Math.hypot(v[0], v[1], v[2]);
+    const phase = Math.acos(Math.min(1, Math.max(-1, (v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]) / norm))) / RAD;
+    const ramp = (e) => Math.min(1, Math.max(0, (phase - e[0]) / (e[1] - e[0])));
+    const slant = 1 / Math.cos(Math.min(zenith, 89) * RAD) - 1;
+    const index = slant / Math.sin(Math.max(elevation, HAZE_SUN_FLOOR_DEG) * RAD) * (1 + HAZE_PHASE * (ramp(HAZE_HOT_SPOT_DEG) + ramp(HAZE_FORWARD_DEG)));
+    return day * HAZE_DEG_PER_UNIT * Math.max(index - HAZE_START, 0);
+  }
+
+  // view_penalty: glint and haze together.
+  function viewPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith) {
+    return glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) + hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith);
   }
 
   // A pixel's footprint on the ground, in km. The imager steps by a fixed
@@ -120,27 +151,79 @@
     return { across, along: across / c, size: across / Math.sqrt(c), slant: slant / 1000 };
   }
 
+  // Seam rules. The join's is "pixel" at gamma 1 (JOIN_RULE, ADR 0007,
+  // georing.mosaic.seam_rank); the others are variants tried against it,
+  // which the join does not have. Each gives the rank a view counts at,
+  // glint penalty included. A satellite's `coarse` is its colour pixel in km
+  // against the others' 1 km (satellites.Satellite.pixel_km; Meteosat-9: 3).
+  //   pixel     the angle at which a pixel 1 / coarse ** gamma as large
+  //             would be as large: cos(rank) = cos(angle) / coarse ** gamma
+  //   steepest  the view angle alone (the join from 2026-11-18 to 11-25)
+  //   floor     a coarse view never counts below `floor` degrees:
+  //             rank = max(angle + glint, floor)
+  //   dayfloor  the floor while the sun is up: full above `sunHigh`
+  //             degrees of sun, none below `sunLow`
+  //   offset    a coarse view counts `offset` degrees more slanted, and,
+  //             with `floor` above 0, no lower than the floor by day:
+  //             rank = r + day * max(floor - r, 0), r = angle + glint + offset
+  const RULES = {
+    pixel: "Pixel size in the rank (the join at γ = 1)",
+    steepest: "Steepest view",
+    offset: "Offset, and a floor by day",
+    dayfloor: "Floor on the coarse view, by day",
+    floor: "Floor on the coarse view",
+  };
+  const JOIN_RULE = { rule: "pixel", gamma: 1 };
+  const DEFAULT_RULE = { ...JOIN_RULE, floor: 55, sunLow: 25, sunHigh: 40, offset: 5 };
+  const isJoin = (rule) => rule.rule === JOIN_RULE.rule && rule.gamma === JOIN_RULE.gamma;
+
+  // `sunUp` is the sine of the sun's elevation at the pixel.
+  function rankOf(rule, sat, angle, penalty, sunUp) {
+    const base = angle + penalty;
+    if (!rule || rule.rule === "steepest" || !sat.coarse) return base;
+    if (rule.rule === "pixel") {
+      const c = Math.cos(angle * RAD) / Math.pow(sat.coarse, rule.gamma);
+      return Math.acos(Math.min(1, Math.max(-1, c))) / RAD + penalty;
+    }
+    if (rule.rule === "offset") {
+      const r = base + rule.offset;
+      if (!(rule.floor > 0)) return r;
+      const lo = Math.sin(rule.sunLow * RAD), hi = Math.sin(rule.sunHigh * RAD);
+      const day = Math.min(1, Math.max(0, (sunUp - lo) / (hi - lo)));
+      return r + day * Math.max(rule.floor - r, 0);
+    }
+    let day = 1;
+    if (rule.rule === "dayfloor") {
+      const lo = Math.sin(rule.sunLow * RAD), hi = Math.sin(rule.sunHigh * RAD);
+      day = Math.min(1, Math.max(0, (sunUp - lo) / (hi - lo)));
+    }
+    return base + day * Math.max(rule.floor - base, 0);
+  }
+
   // blend's weights at one pixel. angle, penalty: one per satellite, NaN
   // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG).
+  // `ranks`, if given, is each one's rank under a Seam rule (rankOf);
+  // without it, the join's (JOIN_RULE), for SATELLITES in their order.
   // Writes each one's share into `share`; returns the index of the
   // lowest rank (which side of the Seam), or -1 where nothing sees it.
-  function shares(angle, penalty, share) {
+  function shares(angle, penalty, share, ranks) {
     const n = angle.length;
+    if (!ranks) ranks = Array.from(angle, (a, i) => rankOf(JOIN_RULE, SATELLITES[i], a, penalty[i], 0));
     let best = Infinity, bestPenalty = 0, owner = -1;
     for (let i = 0; i < n; i++) {
       if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
-      const rank = angle[i] + penalty[i];
+      const rank = ranks[i];
       if (rank < best) { best = rank; bestPenalty = penalty[i]; owner = i; }
     }
     let total = 0;
     for (let i = 0; i < n; i++) {
       share[i] = 0;
       if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
-      const rank = angle[i] + penalty[i];
-      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * Math.max(bestPenalty - penalty[i], 0);
+      const rank = ranks[i];
+      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * Math.min(Math.max(bestPenalty - penalty[i], 0), PENALTY_FEATHER_CAP_DEG);
       let w = Math.min(1, Math.max(0, (best + reach - rank) / reach));
       w = w * w * (3 - 2 * w) * Math.min(1, Math.max(1e-3, (MAX_VIEW_ZENITH_DEG - angle[i]) / LIMB_FADE_DEG));
-      w *= 1 - (1 - GLINT_WEIGHT) * penalty[i] / GLINT_PENALTY_DEG;
+      w *= 1 - (1 - GLINT_WEIGHT) * Math.min(penalty[i] / PENALTY_FEATHER_CAP_DEG, 1);
       share[i] = w;
       total += w;
     }
@@ -151,7 +234,8 @@
   const api = {
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, positions, viewZenith, viewAngle, sunDirection, satVector,
-    glintPenalty, shares,
+    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG,
+    PENALTY_FEATHER_CAP_DEG, glintPenalty, hazePenalty, viewPenalty, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

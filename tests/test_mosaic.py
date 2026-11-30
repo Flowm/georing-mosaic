@@ -1,16 +1,24 @@
 import numpy as np
 import pytest
 
-from georing.mosaic import blend, glint_penalty, sun_direction, view_zenith
+from georing.mosaic import (
+    GLINT_PENALTY_DEG,
+    blend,
+    glint_penalty,
+    haze_penalty,
+    seam_rank,
+    sun_direction,
+    view_zenith,
+)
 
 HEIGHT = 35786023.0
 EAST, WEST = -75.2, -137.0
 
 
-def layer(colour: int, zenith: np.ndarray, penalty: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def layer(colour: int, zenith: np.ndarray, penalty: float = 0.0) -> tuple[np.ndarray, ...]:
     rgba = np.zeros((4, *zenith.shape), dtype=np.uint8)
     rgba[0], rgba[3] = colour, 255
-    return zenith, rgba, zenith + penalty
+    return zenith, rgba, zenith + penalty, np.full_like(zenith, penalty)
 
 
 def test_view_zenith_is_zero_below_the_satellite_and_90_at_the_limb():
@@ -33,6 +41,14 @@ def test_a_satellite_off_the_equator_sees_the_far_side_more_slantwise():
     north = np.array([70.0])
     assert (view_zenith(north, np.array([46.1]), 46.1, HEIGHT, sat_lat=-6.5)[0, 0]
             > view_zenith(north, np.array([46.1]), 46.1, HEIGHT)[0, 0] + 5)
+
+
+def test_a_3_km_pixel_ranks_as_a_1_km_one_seen_as_large():
+    zenith = np.array([0.0, 30.0, 60.0], np.float32)
+    assert seam_rank(zenith, 1.0) is zenith
+    rank = seam_rank(zenith, 3.0)
+    assert rank[0] == pytest.approx(70.53, abs=0.01)  # arccos(1/3)
+    assert np.cos(np.radians(rank)) == pytest.approx(np.cos(np.radians(zenith)) / 3, abs=1e-6)
 
 
 def test_blend_takes_the_steeper_view_and_feathers_only_at_the_seam():
@@ -107,8 +123,27 @@ def test_the_glint_penalty_is_full_at_the_suns_reflection_and_none_far_from_it_o
     lat, lon = np.array([0.0]), np.array([0.0, 60.0, 180.0])
     # Seen from overhead: the reflection; from 60 E: far off it; at 180 E it is night.
     penalty = glint_penalty(lat, lon, sun, 0.0, HEIGHT)[0]
-    assert penalty[0] == pytest.approx(20.0)
+    assert penalty[0] == pytest.approx(GLINT_PENALTY_DEG)
     assert penalty[1] == 0.0 and penalty[2] == 0.0
+
+
+def test_a_slanted_view_under_a_low_sun_counts_as_hazy_and_none_by_night():
+    from datetime import datetime
+
+    sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 0 E
+    lat = np.array([0.0])
+    lon = np.array([0.0, 40.0, 50.0, 55.0, 120.0])
+    zenith = view_zenith(lat, lon, 0.0, HEIGHT)
+    haze = haze_penalty(lat, lon, zenith, sun, 0.0, HEIGHT)[0]
+    # Straight down under the sun: no haze. 40 E: a 46 degree view, the sun at 50: none.
+    assert haze[0] == 0.0 and haze[1] == 0.0
+    # 50 E and 55 E: views of 57 and 63 degrees as the sun sinks to 40 and 35, the
+    # sun behind the satellite: hazy, and hazier further out.
+    assert 10.0 < haze[2] < haze[3]
+    # 120 E: night.
+    assert haze[4] == 0.0
+    # 55 E from a satellite overhead there: a steep view, no haze.
+    assert haze_penalty(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
 
 
 def test_a_pixel_no_satellite_sees_stays_transparent():
@@ -176,7 +211,7 @@ def test_two_disks_are_joined_at_their_seam_and_published_on_the_web_tile_grid(t
         assert abs(pixel(src, EAST)[0] - 200) <= 6 and pixel(src, 60.0)[3] == 0
 
 
-def test_each_pixel_comes_from_the_satellite_that_sees_it_most_steeply(tmp_path):
+def test_each_pixel_comes_from_the_satellite_whose_pixel_is_finest_there(tmp_path):
     import rasterio
 
     from georing.mosaic import join_renderings
@@ -186,12 +221,16 @@ def test_each_pixel_comes_from_the_satellite_that_sees_it_most_steeply(tmp_path)
         "meteosat-iodc": write_render(tmp_path / "iodc.tif", 45.5, 100),
     }
     joined = str(tmp_path / "joined.tif")
-    join_renderings(renders, joined, slot="2026-11-10T06:00:00+00:00", threads=2, zoom=3)
+    # Night over the Indian Ocean, so that no glint moves the Seam.
+    join_renderings(renders, joined, slot="2026-11-10T18:00:00+00:00", threads=2, zoom=3)
 
     with rasterio.open(joined) as src:
-        # The Seam lies halfway, at 22.75E; Meteosat-9's coarser pixels do not move it.
+        # Halfway, at 22.75E, both see as steeply; MTG-I1's 1 km pixels win
+        # there and beyond, until its view is so slanted that they are as large
+        # as Meteosat-9's 3 km (about 60E at the equator).
         assert pixel(src, 10.0) == [200, 0, 0, 255]
-        assert pixel(src, 35.0) == [100, 0, 0, 255]
+        assert pixel(src, 35.0) == [200, 0, 0, 255]
+        assert pixel(src, 72.0) == [100, 0, 0, 255]
 
 
 def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):

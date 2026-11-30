@@ -44,13 +44,15 @@ here; [GLOSSARY.md](GLOSSARY.md) defines them.
 | `meteosat-0` | Meteosat-12 (MTG-I1) | 0° | EUMETSAT Data Store, with a free key |
 | `meteosat-iodc` | Meteosat-9 | 45.5°E | EUMETSAT Data Store, with the same key |
 
-Each place in a Mosaic comes from the satellite that sees it most steeply,
-unless that one looks into the sun's glint there; where two meet, they are
-blended across a Seam. Meteosat-9 fills the gap around India, where Meteosat
-at 0° and Himawari both view the ground at about 80° from vertical, and takes
-23 to 93°E, about a fifth of the Earth. Its imager is 3 km and has no blue or
-green band, so its day colour is looked up in a table of what MTG-I1 and
-Himawari show of the same ground.
+Each place in a Mosaic comes from the satellite whose pixel is finest there,
+by its view angle and its imager's pixel size, unless that one looks into the
+sun's glint or through a long slant of sunlit air there; where two meet, they
+are blended across a Seam. Meteosat-9 fills the gap around India, where
+Meteosat at 0° and Himawari both view the ground at about 80° from vertical.
+Its imager is 3 km, so by night it takes only about 63 to 75°E, where its
+neighbours' 1 km pixels, seen that slantwise, are larger; by day also what
+they see only through haze or glint. It has no blue or green band, so its day colour is looked up in a
+table of what MTG-I1 and Himawari show of the same ground.
 
 [docs/coverage/index.html](docs/coverage/index.html) maps which satellite each
 place comes from, where the Seams lie and how large the observed pixel is, for

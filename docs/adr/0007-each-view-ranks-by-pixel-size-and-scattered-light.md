@@ -1,0 +1,105 @@
+---
+status: accepted
+---
+
+# Each view ranks by its pixel size and the scattered light it sees
+
+From 2026-11-18 each pixel of the Mosaic came from the satellite that sees it
+most steeply (ADR 0005), and Meteosat-9 took 23 to 93°E. Its pixels are 3 km
+straight down; MTG-I1's and Himawari's colour bands are 0.5 to 1 km. Over East
+Africa, Arabia, Turkey, the Black Sea and Tibet the Mosaic showed Meteosat-9's
+3 km where a neighbour saw the same ground at 0.5 to 1 km, often at nearly the
+same view angle (49.4°N 24.3°E at 10:00 on 2026-11-24: Meteosat-9 at 60.1°,
+3.2 × 6.5 km; MTG-I1 at 61.2°, 0.5 × 1.1 km).
+
+Ranking by pixel size alone ran on a test stack (prefix `geo-test`) from
+2026-11-25 00:00, beside `geo` from the main branch. It kept the detail but
+showed what a slanted view sees through sunlit air: milky bands where MTG-I1
+or Himawari looked in at 55–75° (Arabian Sea, India, the Bay of Bengal), a
+white band down 55–70°E in the afternoon, a cyan band over Madagascar at dusk,
+a dark one along East Africa at dawn, and neighbours' glint kept where
+Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
+25 levels brighter than in `geo` on ground `geo` showed dark. So:
+
+- **Each view ranks as the view angle at which a 1 km pixel would be as
+  large as its own** (`georing.mosaic.seam_rank`): a pixel's footprint grows
+  about as 1 / cos of the view angle, so cos(rank) = cos(view angle) /
+  `pixel_km`. A 1 km imager's rank is its view angle; Meteosat-9's 3 km
+  straight down counts as 70.5°. The pixel size is the satellite's,
+  `Satellite.pixel_km` in `satellites.py`: 3 for Meteosat-9, 1 for the others.
+- **The light a view sees scattered adds to its rank**, for every satellite
+  alike (`view_penalty`), in degrees of about a level of brightness each:
+  - *glint* (`glint_penalty`): 90° within 10° of the sun's mirror image,
+    none beyond 40°, on a smooth step. That follows how much glint
+    brightened GOES-East's clear sea on 2026-11-19 (75 levels at 15–20°,
+    47 at 20–25°, 29 at 25–30°, 20 at 30–35°, 7 beyond 40°). It was 20°
+    from 30° to 45°, which a neighbour could not outweigh against
+    Meteosat-9's 70.5°;
+  - *haze* (`haze_penalty`): 22° per unit of the index (1 / cos(view
+    angle) − 1) / sin(sun elevation) past 1, with no cap, the sun taken no
+    lower than 5°, the index 1.6 times as large where the sun stands behind
+    the satellite (phase angle under 30–40°) or ahead of it (over 70–90°),
+    faded in as the sun rises from −2° to 2°: by night the Rendering is
+    infrared. On clear sea a neighbour's Rendering was brighter than
+    Meteosat-9's steep view by a median of 9 levels where the index was
+    0.9–1.2, 17 at 1.2–1.6, 33 at 1.6–2.2, 44 at 2.2–3 and 61 at 3–5 (20
+    Slots, 2026-06-21 to 11-24); at phases under 35° or over 70° by 20–30
+    levels more.
+- A Seam widens toward, and a view loses weight to, a neighbour with less
+  penalty by at most 20° of the difference, as glint did before: a large
+  penalty decides who takes a place, not how wide the feather is.
+
+The result keeps a neighbour's finer view where it is clear and falls back
+to Meteosat-9 where the neighbour looks through haze, glint or twilight;
+where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
+
+## Considered Options
+
+- **The steepest view (ADR 0005), kept.** Seams are least visible; East
+  Africa to Tibet stays at 3 km, and Meteosat-9's own glint shows as a flat
+  grey disk over the Indian Ocean every morning.
+- **Pixel size alone** (the test stack): the haze and twilight bands above;
+  the colour difference along Meteosat-9's Seams 19–68 levels against 15–36.
+- **Pixel size with the haze penalty, glint left at 20°**: no bands, but
+  Meteosat-9's glint disk stays, since haze outweighed 20° of glint.
+- **Glint as heavy, from 30° to 45° as before (50° at full)**: Meteosat-9's
+  faint glint rim went to hazier neighbours; a lift of 20 levels or more on
+  a ring of clear sea around it (2026-11-23 08:00).
+- **Haze capped at 80°**: near the terminator both views saturated and the
+  slanted one won back a band of twilight (south of Madagascar at 15:00 on
+  2026-11-28); 20–25% of the dark sea lifted more than 20 levels at dusk,
+  against 18–20% without the cap.
+- **Haze by air mass alone, without the phase**: the hot spot stayed, MTG-I1
+  with the afternoon sun behind it, 21% of the dark sea of 10 to 110°E lifted
+  more than 20 levels at 13:00 on 2026-11-24 against 12% with it.
+- **An offset of 5° and a floor of 55° by day on Meteosat-9's rank**:
+  simpler, but a rule for one satellite; the slanted views it handed over
+  were not judged by what they saw.
+
+## Consequences
+
+- On 12 Slots (2026-11-17 to 11-28) Meteosat-9 keeps 24–56% of 10 to 110°E,
+  against 61–76% by the steepest view and 13–26% by pixel size alone.
+  Visible detail by day, as the mean luminance gradient, is 0.9–2.3 times
+  the steepest view's by zone, most often 1.1–1.7, against 1.0–2.8 times by
+  pixel size alone; where a neighbour's view is hazy the steep one is kept.
+- The colour difference along Meteosat-9's Seams is 20–34 levels with MTG-I1
+  and 19–36 with Himawari, against 15–29 and 18–36 by the steepest view and
+  29–66 and 19–68 by pixel size alone. Most of what remains is the
+  difference between a steep and a slanted view at the same place.
+- On dark sea the Mosaic lies more than 20 levels above the darkest
+  Rendering on 5–20% of it by day, against 2–15% by the steepest view and
+  37–85% by pixel size alone. At dawn it is 5–6% against 13–15%: Meteosat-9's
+  own dawn glint goes to a clear neighbour. From 06:00 to 10:00 it is 11–16%
+  against 2–8%: haze up to an index of 1 is let through, about 9 levels on
+  clear sea, for the neighbours' finer pixels.
+- The glint and haze penalties apply at every Seam. At the Atlantic Seam
+  at 12:00 on 2026-11-28 the haze penalty gave GOES-East's clearer view of
+  the hazy north-west Atlantic to it; no new line showed.
+- Where Meteosat-9's glint core goes to a neighbour seen at 70–76°, both
+  views carry a full penalty and blend at their weight floor: a mottled
+  edge around the disk, in place of a flat grey one.
+- A join takes about a quarter longer: the haze penalty is worked out for
+  every satellite that sees a chunk where the sun is up.
+- `docs/coverage/core.js` ranks as the join does (`JOIN_RULE`,
+  `viewPenalty`).

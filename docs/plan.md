@@ -20,8 +20,10 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   (MTG-I1, also called Meteosat-12), Meteosat over the Indian Ocean
   (Meteosat-9, position `meteosat-iodc`, since 2026-11-14) and Himawari
   (Himawari-9). The set is a setting. Meteosat-9 fills the India seam, where
-  the others view the ground at about 80° (ADR 0005), and takes 23 to 93°E,
-  where it sees most steeply (ADR 0005).
+  the others view the ground at about 80° (ADR 0005), and takes the ground
+  where its 3 km pixels are finer than its neighbours' slanted ones, or
+  where they look through haze, glint or twilight: 24–56% of 10 to 110°E
+  (ADR 0007).
 - **Slot:** a full clock hour. A Slot uses each satellite's scan that starts on
   that hour (ADR 0002).
 - **No detail is discarded in processing.** The 0.5 km red band is used, so
@@ -92,11 +94,16 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   follows MTG-I1, not CIRA.
 - **Seam:** a feathered band, written in our own code. satpy's multi-scene
   blend is experimental and a wide weighted average shows high clouds twice.
-  A pixel comes from the satellite that sees it most steeply, by the view
-  angle (ADR 0005), so the Seams lie halfway between the satellites,
-  where both see the ground at about the same angle. The band is where the
-  two view angles differ by less than 5°, about 470 km on the ground between
-  the two GOES. The width was chosen on the
+  A pixel comes from the satellite whose pixel is finest there: each view
+  ranks as the view angle at which a 1 km pixel would be as large as its
+  own, cos(rank) = cos(view angle) / pixel km, plus a penalty for the light
+  it sees scattered: glint and haze, below (ADR 0007). For the four
+  satellites of 1 km colour that is the view angle, so their Seams lie
+  halfway, where both see the ground at about the same angle; Meteosat-9's
+  3 km counts as 70.5° straight down. From 2026-11-18 to 11-29 the view
+  angle alone ranked every satellite (ADR 0005). The band is where the two
+  ranks differ by less than 5°, about 470 km on the ground between the two
+  GOES. The width was chosen on the
   Slots of 2026-11-10 18:00 and 06:00 joined at 0.5°, 2°, 5° and 10°: 0.5°
   and 2° leave a line where the two satellites see haze, glint or dawn in
   different colours (off Brazil by day, at the date line at dawn, over India
@@ -104,9 +111,11 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   is plainly doubled, most of all at 70°E. The mean gradient in the band falls
   to 0.92–0.97 of its value at 0.5° with 5°, and to 0.83–0.93 with 10°.
 - **Glint at a Seam:** where a satellite looks into the sun's reflection on
-  the sea, its view counts as up to 20° more slanted when the Seam is drawn:
-  20° within a glint angle of 30°, fading to none at 45°, and only with the
-  sun up. Each satellite sees its glint in another place, and halfway
+  the sea, its view counts as up to 90° more slanted when the Seam is drawn:
+  90° within a glint angle of 10°, fading on a smooth step to none at 40°,
+  and only with the sun up: about a degree per level the glint brightens
+  clear sea, so that it weighs against the haze penalty (ADR 0007). From
+  2026-11-20 to 11-29 it was 20° within 30°, none at 45°. Each satellite sees its glint in another place, and halfway
   between two of them one often does: GOES-East's at the GOES Seam at
   21:00, MTG-I1's off Brazil at 18:00, Meteosat-9's south of India at 01:00
   (2026-11-19/20). The Seam cut each patch off in a straight line; now the
@@ -118,8 +127,20 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   view over 1° more per degree of penalty between them, and a view's weight
   falls to 0.2 at the full penalty: the glint fades out over about 8° of
   longitude. Only the neighbour's side widens, so no glint comes back where
-  the neighbour took the place. The measurements are in the notes, under
-  "satpy".
+  the neighbour took the place; both by at most 20° of the difference. The
+  measurements are in the notes, under "satpy".
+- **Haze at a Seam:** where a satellite looks through a long slant of sunlit
+  air, its view counts as more slanted too: 22° per unit of the index
+  (1 / cos(view angle) − 1) / sin(sun elevation) past 1, with no cap, the
+  sun taken no lower than 5°, the index 1.6 times as large with the sun
+  behind the satellite (phase angle under 30–40°) or ahead of it (over
+  70–90°), faded in as the sun rises from −2° to 2°. The Recipe leaves the
+  light the air scatters into such a view as a milky veil, and at twilight
+  as a band of colour; by night the Rendering is infrared and the penalty
+  is none. A cap of 80° let both views saturate near the terminator, and
+  the slanted one won back a band (south of Madagascar at 15:00 on
+  2026-11-28). Fitted on clear sea, against Meteosat-9's steep view, on 20
+  Slots; the figures are in the notes, under "satpy" (ADR 0007).
 - **Limb:** a Rendering is not used where its satellite is more than 85° from
   vertical. Beyond that the pixels are smeared streaks. Its share fades out
   over the last 5° before that, so that where a neighbour takes over there
@@ -355,6 +376,15 @@ reading".
 5. **The satvis layer,** in the satvis repository.
 
 ## Open items
+
+- **A replaced Mosaic stays cached at the edge.** Behind `s.satvis.space`
+  Cloudflare serves byte ranges of a Mosaic from its cache: after Slot
+  2026-11-29 06:00 of `geo-test` was built again, range requests still got
+  the old file 1.9 hours later (`cf-cache-status: HIT`, its old
+  `last-modified` and ETag), while a HEAD showed the new one; a query string
+  did not bypass it. A rebuild of a Slot that lacked a Disk is therefore not
+  seen for hours, and a reader may get the new header with old tiles. Purge
+  the key on publish, or give each build of a Slot its own key.
 
 - **EUMETSAT licence.** Confirm the reading in ADR 0002 with EUMETSAT before
   the product is public. The policy lists hourly SEVIRI data, Meteosat-9's

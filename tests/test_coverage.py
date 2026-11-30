@@ -28,6 +28,14 @@ SOURCE = CORE.read_text()
         "GLINT_ANGLE_DEG",
         "GLINT_FEATHER",
         "GLINT_WEIGHT",
+        "HAZE_START",
+        "HAZE_DEG_PER_UNIT",
+        "HAZE_SUN_FLOOR_DEG",
+        "HAZE_SUN_DEG",
+        "HAZE_PHASE",
+        "HAZE_HOT_SPOT_DEG",
+        "HAZE_FORWARD_DEG",
+        "PENALTY_FEATHER_CAP_DEG",
     ],
 )
 def test_the_page_uses_the_joins_constants(name):
@@ -43,6 +51,12 @@ def test_the_page_shows_the_satellite_set():
     assert sorted(shown) == sorted((sat.position, sat.platform) for sat in SATELLITE_SET)
 
 
+def test_the_page_ranks_each_satellite_by_its_pixel_as_the_join_does():
+    coarse = dict(re.findall(r'position: "([^"]+)".*?coarse: ([\d.]+)', SOURCE))
+    for sat in SATELLITE_SET:
+        assert float(coarse.get(sat.position, 1)) == sat.pixel_km
+
+
 # Runs core.js on the points read from stdin; prints what it makes of each.
 HARNESS = """
 const C = require(process.argv[1]);
@@ -53,7 +67,7 @@ const rows = points.map(([lat, lon]) => {
   const r = Math.PI / 180, cl = Math.cos(lat * r), sl = Math.sin(lat * r), co = Math.cos(lon * r), so = Math.sin(lon * r);
   const positions = C.SATELLITES.map((s) => C.positions(s, when));
   const angle = positions.map((p) => C.viewAngle(lat, lon, p));
-  const penalty = positions.map((p) => C.glintPenalty(cl, sl, co, so, sun, C.satVector(p[1])));
+  const penalty = positions.map((p, i) => C.viewPenalty(cl, sl, co, so, sun, C.satVector(p[1]), angle[i]));
   const share = new Array(angle.length);
   C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share);
   return { angle, penalty, share };
@@ -80,9 +94,11 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     for (lat, lon), row in zip(points, page["rows"], strict=True):
         la, lo = np.array([lat]), np.array([lon])
         angles = [float(mosaic.view_angle(la, lo, pos)[0, 0]) for pos in positions]
-        penalties = [float(mosaic.glint_penalty(la, lo, sun, *pos[-1])[0, 0]) for pos in positions]
+        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, *pos[-1])[0, 0])
+                     for a, pos in zip(angles, positions, strict=True)]
         np.testing.assert_allclose(row["angle"], angles, atol=1e-3)
-        np.testing.assert_allclose(row["penalty"], penalties, atol=1e-3)
+        # The join works in float32; the haze index divides by the sine of a low sun.
+        np.testing.assert_allclose(row["penalty"], penalties, atol=1e-3, rtol=1e-3)
         seen = [a <= mosaic.MAX_VIEW_ZENITH_DEG for a in angles]
         if not any(seen):
             continue
@@ -93,5 +109,7 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
                 rgba = np.zeros((4, 1, 1), np.uint8)
                 rgba[3] = 255 if seen[j] else 0
                 rgba[0] = 255 if j == i else 0
-                layers.append((np.full((1, 1), angle, np.float32), rgba, np.full((1, 1), angle + penalty, np.float32)))
+                zenith = np.full((1, 1), angle, np.float32)
+                rank = mosaic.seam_rank(zenith, mosaic.PIXEL_KM[page["positions"][j][0]]) + penalty
+                layers.append((zenith, rgba, rank, np.full((1, 1), penalty, np.float32)))
             assert row["share"][i] == pytest.approx(mosaic.blend(layers)[0, 0, 0] / 255, abs=2 / 255)
