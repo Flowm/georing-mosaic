@@ -48,6 +48,14 @@ Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
 - A Seam widens toward, and a view loses weight to, a neighbour with less
   penalty by at most 20° of the difference, as glint did before: a large
   penalty decides who takes a place, not how wide the feather is.
+- Where both views carry a penalty, the Seam widens by a quarter of the
+  smaller one. Two hazy views near their limbs under a low sun rank steeply
+  against each other, 15° of rank per degree of longitude over Tibet at
+  09:00, and the 5° feather drew a hard straight line between them on the
+  test stack (90°E at 20–48°N at 09:00, 89–93°E at 52–61°N at 06:00–08:00,
+  93–99°E at 58–69°S at 11:00–16:00 on 2026-11-29). With it each is a
+  gradient over 2–3° of longitude; the lift of dark sea on 12 Slots moved by
+  at most 1 point.
 
 The result keeps a neighbour's finer view where it is clear and falls back
 to Meteosat-9 where the neighbour looks through haze, glint or twilight;

@@ -139,7 +139,10 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   as a band of colour; by night the Rendering is infrared and the penalty
   is none. A cap of 80° let both views saturate near the terminator, and
   the slanted one won back a band (south of Madagascar at 15:00 on
-  2026-11-28). Fitted on clear sea, against Meteosat-9's steep view, on 20
+  2026-11-28). Without it, two hazy views rank steeply against each other,
+  so where both carry a penalty the Seam widens by a quarter of the smaller
+  one: the 5° feather alone drew hard lines between them near their limbs
+  (over Tibet at 09:00, at 58°N and 60°S, on 2026-11-29). Fitted on clear sea, against Meteosat-9's steep view, on 20
   Slots; the figures are in the notes, under "satpy" (ADR 0007).
 - **Limb:** a Rendering is not used where its satellite is more than 85° from
   vertical. Beyond that the pixels are smeared streaks. Its share fades out

@@ -36,6 +36,7 @@ SOURCE = CORE.read_text()
         "HAZE_HOT_SPOT_DEG",
         "HAZE_FORWARD_DEG",
         "PENALTY_FEATHER_CAP_DEG",
+        "PENALTY_SHARED_FEATHER",
     ],
 )
 def test_the_page_uses_the_joins_constants(name):

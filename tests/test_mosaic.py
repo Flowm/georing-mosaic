@@ -108,6 +108,16 @@ def test_where_glint_moved_the_seam_the_glint_fades_out_instead_of_ending_at_an_
     assert red(30.0, 44.0) == 100
 
 
+def test_two_views_that_both_carry_a_penalty_blend_over_a_wider_seam():
+    # Two hazy views 10 degrees of rank apart: a 5-degree Seam keeps them
+    # apart, a quarter of a 100-degree penalty more blends them.
+    near, far = np.full((1, 1), 60.0, np.float32), np.full((1, 1), 70.0, np.float32)
+    clear = blend([layer(200, near), layer(100, far)])[0, 0, 0]
+    hazy = blend([layer(200, near, penalty=100.0), layer(100, far, penalty=100.0)])[0, 0, 0]
+    assert clear == 200
+    assert 100 < hazy < 200
+
+
 def test_the_sun_stands_over_the_tropic_of_capricorn_in_december():
     from datetime import datetime
 

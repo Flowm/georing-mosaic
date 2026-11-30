@@ -66,6 +66,12 @@ HAZE_FORWARD_DEG = (70.0, 90.0)
 # penalty by at most this much of the difference, glint and haze together:
 # a large haze penalty decides who takes a place, not how wide the feather is.
 PENALTY_FEATHER_CAP_DEG = 20.0
+# Where both views carry a penalty, the Seam widens by this much of the
+# smaller one: two hazy views near their limbs under a low sun rank steeply
+# against each other, and a 5-degree feather drew a hard line between them
+# (90E over Tibet at 09:00, 89E at 58N at 07:00, 99E at 60S at 13:00 on
+# 2026-11-29). The less certain the choice, the wider the blend.
+PENALTY_SHARED_FEATHER = 0.25
 # WebP quality of the published Mosaic (ADR 0004).
 QUALITY = 90
 CHUNK = 2048
@@ -217,7 +223,9 @@ def blend(
     the lowest rank carries more penalty than another, that one reaches
     ``GLINT_FEATHER`` degrees further per degree of the difference, and each
     view's weight drops toward ``GLINT_WEIGHT`` with its penalty, both up to
-    ``PENALTY_FEATHER_CAP_DEG`` of it. Each one's
+    ``PENALTY_FEATHER_CAP_DEG`` of it. Every view reaches further by
+    ``PENALTY_SHARED_FEATHER`` of the smaller of its penalty and the lowest
+    rank's. Each one's
     share also fades out over the last ``LIMB_FADE_DEG`` of its view
     angle before ``MAX_VIEW_ZENITH_DEG``; beyond it a layer is transparent,
     as `join_renderings` reads it. A satellite with no data at a pixel takes
@@ -234,7 +242,8 @@ def blend(
     opacity = np.zeros(best.shape, dtype=np.float32)
     weight = np.zeros(best.shape, dtype=np.float32)
     for angle, rgba, rank, penalty in layers:
-        reach = width + GLINT_FEATHER * np.clip(best_penalty - penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
+        reach = (width + GLINT_FEATHER * np.clip(best_penalty - penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
+                 + PENALTY_SHARED_FEATHER * np.minimum(best_penalty, penalty))
         w = np.clip((best + reach - rank) / reach, 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w) * np.clip((MAX_VIEW_ZENITH_DEG - angle) / LIMB_FADE_DEG, 1e-3, 1.0)
         w *= 1.0 - (1.0 - GLINT_WEIGHT) * np.minimum(penalty / PENALTY_FEATHER_CAP_DEG, 1.0)
@@ -351,8 +360,9 @@ def join_renderings(
         else:
             penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1]) for p in seen}
         # How far a Seam reaches here at most (blend).
-        reach = SEAM_WIDTH_DEG + GLINT_FEATHER * np.minimum(
-            np.maximum.reduce(list(penalties.values())), PENALTY_FEATHER_CAP_DEG)
+        most = np.maximum.reduce(list(penalties.values()))
+        reach = (SEAM_WIDTH_DEG + GLINT_FEATHER * np.minimum(most, PENALTY_FEATHER_CAP_DEG)
+                 + PENALTY_SHARED_FEATHER * most)
         # Lowest rank first, so that most chunks read one satellite only.
         for position in sorted(seen, key=lambda p: ranks[p].min()):
             zenith = zeniths[position]

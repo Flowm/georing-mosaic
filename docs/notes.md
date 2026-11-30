@@ -1072,6 +1072,19 @@ the high-cloud layer can ignore.
   lifted at dusk). The join, run as `georing.mosaic`, matched the experiment
   to a mean of 0.05–0.19 levels on whole Mosaics of 11-28 06:00, 12:00 and
   15:00, and took 277–350 s on 32 threads against 217 s before.
+- The penalty on the test stack, 2026-11-29 06:00 to 11-30 09:00 (28 Slots,
+  read through the S3 API), against `geo` over 10–110°E at 4.9 km: the two
+  differ by more than 20 levels on 5.6–9.0% of the ground seen by day
+  (pixel size alone: 21–27%) and 13–17% at night (unchanged); `geo-test` is
+  more than 25 levels brighter where `geo` is dark on 0.0–2.0% (5–10%), and
+  darker on 0.7–1.6%. A scan for long straight north–south edges that `geo`
+  lacks found hard lines between two hazy views: 90°E at 20–48°N at 09:00
+  (Meteosat-9 and Himawari at 62–68°, both penalties 100–170°, their ranks
+  crossing at 15° per degree of longitude), 89–93°E at 52–61°N at
+  06:00–08:00, 93–99°E at 58–69°S at 11:00–16:00, and 24–33°E at high
+  latitudes. Widening the Seam by a quarter of the smaller penalty turned
+  each into a gradient (2026-11-28 06:00, 09:00, 12:00) and moved the lift
+  on the 12 Slots above by at most 1 point (5.4–19.7%).
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in

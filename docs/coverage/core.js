@@ -19,6 +19,7 @@
   const HAZE_HOT_SPOT_DEG = [40.0, 30.0];
   const HAZE_FORWARD_DEG = [70.0, 90.0];
   const PENALTY_FEATHER_CAP_DEG = 20.0;
+  const PENALTY_SHARED_FEATHER = 0.25;
   const RAD = Math.PI / 180;
   const SIDEREAL_DAY_S = 86164.0905;
 
@@ -220,7 +221,8 @@
       share[i] = 0;
       if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
       const rank = ranks[i];
-      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * Math.min(Math.max(bestPenalty - penalty[i], 0), PENALTY_FEATHER_CAP_DEG);
+      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * Math.min(Math.max(bestPenalty - penalty[i], 0), PENALTY_FEATHER_CAP_DEG)
+        + PENALTY_SHARED_FEATHER * Math.min(bestPenalty, penalty[i]);
       let w = Math.min(1, Math.max(0, (best + reach - rank) / reach));
       w = w * w * (3 - 2 * w) * Math.min(1, Math.max(1e-3, (MAX_VIEW_ZENITH_DEG - angle[i]) / LIMB_FADE_DEG));
       w *= 1 - (1 - GLINT_WEIGHT) * Math.min(penalty[i] / PENALTY_FEATHER_CAP_DEG, 1);
@@ -235,7 +237,7 @@
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG,
-    PENALTY_FEATHER_CAP_DEG, glintPenalty, hazePenalty, viewPenalty, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
+    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;
