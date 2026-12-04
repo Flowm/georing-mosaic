@@ -16,6 +16,7 @@
   const HAZE_SUN_FLOOR_DEG = 5.0;
   const HAZE_SUN_DEG = [-2.0, 2.0];
   const HAZE_PHASE = 0.6;
+  const HAZE_PHASE_SUN_DEG = [10.0, 20.0];
   const HAZE_HOT_SPOT_DEG = [40.0, 30.0];
   const HAZE_FORWARD_DEG = [70.0, 90.0];
   const PENALTY_FEATHER_CAP_DEG = 20.0;
@@ -130,7 +131,8 @@
     const phase = Math.acos(Math.min(1, Math.max(-1, (v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]) / norm))) / RAD;
     const ramp = (e) => Math.min(1, Math.max(0, (phase - e[0]) / (e[1] - e[0])));
     const slant = 1 / Math.cos(Math.min(zenith, 89) * RAD) - 1;
-    const index = slant / Math.sin(Math.max(elevation, HAZE_SUN_FLOOR_DEG) * RAD) * (1 + HAZE_PHASE * (ramp(HAZE_HOT_SPOT_DEG) + ramp(HAZE_FORWARD_DEG)));
+    const high = Math.min(1, Math.max(0, (elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0])));
+    const index = slant / Math.sin(Math.max(elevation, HAZE_SUN_FLOOR_DEG) * RAD) * (1 + HAZE_PHASE * high * (ramp(HAZE_HOT_SPOT_DEG) + ramp(HAZE_FORWARD_DEG)));
     return day * HAZE_DEG_PER_UNIT * Math.max(index - HAZE_START, 0);
   }
 
@@ -236,7 +238,7 @@
   const api = {
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, positions, viewZenith, viewAngle, sunDirection, satVector,
-    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG,
+    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG,
     PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

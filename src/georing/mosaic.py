@@ -60,6 +60,11 @@ HAZE_DEG_PER_UNIT = 22.0
 HAZE_SUN_FLOOR_DEG = 5.0
 HAZE_SUN_DEG = (-2.0, 2.0)
 HAZE_PHASE = 0.6
+# The phase term only where the sun stands as high as where it was measured
+# (over 15 degrees): none below the first, full above the second. Under a
+# rising sun it alone decided between two equally slanted views, and gave
+# Greece at 06:00 to Meteosat-9's 3 km for MTG-I1 facing the sunrise.
+HAZE_PHASE_SUN_DEG = (10.0, 20.0)
 HAZE_HOT_SPOT_DEG = (40.0, 30.0)
 HAZE_FORWARD_DEG = (70.0, 90.0)
 # A Seam widens toward, and a view loses weight to, a neighbour with less
@@ -196,8 +201,9 @@ def haze_penalty(
         return np.clip((phase - edge[0]) / (edge[1] - edge[0]), 0.0, 1.0)
 
     hot, forward = ramp(HAZE_HOT_SPOT_DEG), ramp(HAZE_FORWARD_DEG)
+    high = np.clip((elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0]), 0.0, 1.0)
     slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
-    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (1 + HAZE_PHASE * (hot + forward))
+    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (1 + HAZE_PHASE * high * (hot + forward))
     haze = HAZE_DEG_PER_UNIT * np.maximum(index - HAZE_START, 0.0)
     return (day * haze).astype(np.float32)
 

@@ -134,7 +134,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   (1 / cos(view angle) − 1) / sin(sun elevation) past 1, with no cap, the
   sun taken no lower than 5°, the index 1.6 times as large with the sun
   behind the satellite (phase angle under 30–40°) or ahead of it (over
-  70–90°), faded in as the sun rises from −2° to 2°. The Recipe leaves the
+  70–90°) once the sun is above 10–20°, as high as where that was measured,
+  faded in as the sun rises from −2° to 2°. The Recipe leaves the
   light the air scatters into such a view as a milky veil, and at twilight
   as a band of colour; by night the Rendering is infrared and the penalty
   is none. A cap of 80° let both views saturate near the terminator, and

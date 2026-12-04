@@ -38,8 +38,9 @@ Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
   - *haze* (`haze_penalty`): 22° per unit of the index (1 / cos(view
     angle) − 1) / sin(sun elevation) past 1, with no cap, the sun taken no
     lower than 5°, the index 1.6 times as large where the sun stands behind
-    the satellite (phase angle under 30–40°) or ahead of it (over 70–90°),
-    faded in as the sun rises from −2° to 2°: by night the Rendering is
+    the satellite (phase angle under 30–40°) or ahead of it (over 70–90°)
+    with the sun above 20°, not at all below 10°, where it was not measured;
+    all faded in as the sun rises from −2° to 2°: by night the Rendering is
     infrared. On clear sea a neighbour's Rendering was brighter than
     Meteosat-9's steep view by a median of 9 levels where the index was
     0.9–1.2, 17 at 1.2–1.6, 33 at 1.6–2.2, 44 at 2.2–3 and 61 at 3–5 (20
@@ -77,6 +78,17 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
   slanted one won back a band of twilight (south of Madagascar at 15:00 on
   2026-11-28); 20–25% of the dark sea lifted more than 20 levels at dusk,
   against 18–20% without the cap.
+- **The phase at any height of the sun**: under a rising sun it alone
+  decided between two equally slanted views. Greece at 06:00 (sun 5°,
+  MTG-I1 at 50.5° and Meteosat-9 at 49.6°) went to Meteosat-9's 3 km for
+  one Slot each morning, MTG-I1 facing the sunrise and its penalty 180–230°
+  against 100–140°, though MTG-I1's Rendering was the clearer and much the
+  sharper. Faded in from 10° to 20° of sun it goes to MTG-I1, and the lift
+  of dark sea on 10 Slots moves by at most 1.6 points.
+- **A haze penalty that flattens as the measurements do**, 60° · ln(1 +
+  0.45 (index − 1)): it fits the excess brightness within 4 levels up to an
+  index of 8, but lifted 1–2 points more of the dark sea than the linear
+  one with the phase faded in.
 - **Haze by air mass alone, without the phase**: the hot spot stayed, MTG-I1
   with the afternoon sun behind it, 21% of the dark sea of 10 to 110°E lifted
   more than 20 levels at 13:00 on 2026-11-24 against 12% with it.

@@ -1085,6 +1085,19 @@ the high-cloud layer can ignore.
   latitudes. Widening the Seam by a quarter of the smaller penalty turned
   each into a gradient (2026-11-28 06:00, 09:00, 12:00) and moved the lift
   on the 12 Slots above by at most 1 point (5.4–19.7%).
+- Greece at sunrise, 2026-12-01 to 12-03 06:00: the sun 3–6° up, MTG-I1 at
+  49–53° and Meteosat-9 at 50–52°, about as slanted. The phase term (1.6
+  times, MTG-I1 facing the sunrise; Meteosat-9's phase 38° gave it 1.1) made
+  MTG-I1's haze penalty 180–230° against Meteosat-9's 100–140°, and the 06:00
+  Slot took Greece from Meteosat-9's 3 km between MTG-I1's at 05:00 and 07:00.
+  Side by side on 2026-11-28 and 11-29 06:00, MTG-I1's Rendering was the
+  sharper, its sea a little bluer, no milkier. The phase dependence was
+  measured with the sun over 15° only. Faded in from 10° to 20° of sun,
+  Greece goes to MTG-I1; on 10 of the 12 Slots the lift of dark sea moves from
+  5.4–19.7% to 5.4–20.4% (at most 1.6 points, 2026-11-23 14:00), and dawn and
+  dusk look as before. A penalty flattening as the measured excess does,
+  60° · ln(1 + 0.45 (index − 1)), also gave Greece to MTG-I1 but lifted
+  12.1–15.2% at 06:00 against 12.5–13.0%.
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in
