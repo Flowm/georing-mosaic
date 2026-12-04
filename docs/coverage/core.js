@@ -47,22 +47,32 @@
   const MOSAIC_KM = (2 * Math.PI * EARTH_RADIUS) / 65536 / 1000;
 
   // Meteosat-9's inclined orbit swings it north and south once a sidereal
-  // day. Fitted to the fix in docs/notes.md (7.1°N at 2026-11-10 06:00);
-  // it puts 2026-11-15 18:00 at 7.1°S, where the notes measured 6.5°S.
-  const INCLINATION_DEG = 7.1;
-  const PEAK_MS = Date.UTC(2026, 10, 10, 6, 0);
+  // day, and east and west twice, in a figure of eight. Fitted to the
+  // position 23 of its Renderings carry (GEORING_SATELLITE_LAT and _LON,
+  // 2026-11-17 to 11-29): latitude to 0.013°, longitude to 0.05°. The
+  // inclination grows by under a degree a year, so the fit holds for weeks.
+  const INCLINATION_DEG = 9.718;
+  const PEAK_MS = Date.UTC(2026, 10, 17, 2, 42, 11);  // northernmost
+  const LON_FIT = { mean: 45.698, cos1: 0.0194, sin1: 0.0016, cos2: -0.4072, sin2: 0.0795 };
+  const LON_REF_MS = Date.UTC(2026, 10, 17, 0, 0);
 
   function meteosat9Latitude(when) {
     const cycles = (when.getTime() - PEAK_MS) / 1000 / SIDEREAL_DAY_S;
     return INCLINATION_DEG * Math.cos(2 * Math.PI * cycles);
   }
 
+  function meteosat9Longitude(when) {
+    const w = (2 * Math.PI * (when.getTime() - LON_REF_MS)) / 1000 / SIDEREAL_DAY_S;
+    const f = LON_FIT;
+    return f.mean + f.cos1 * Math.cos(w) + f.sin1 * Math.sin(w) + f.cos2 * Math.cos(2 * w) + f.sin2 * Math.sin(2 * w);
+  }
+
   // The positions the join works view angles out from: the grid's, and the
   // actual one (satellite_positions). The glint uses the last.
   function positions(sat, when) {
     const grid = [sat.grid[0], sat.grid[1], 0.0];
-    const lat = sat.inclined ? meteosat9Latitude(when) : 0.0;
-    return [grid, [sat.actual[0], sat.actual[1], lat]];
+    if (!sat.inclined) return [grid, [sat.actual[0], sat.actual[1], 0.0]];
+    return [grid, [meteosat9Longitude(when), sat.actual[1], meteosat9Latitude(when)]];
   }
 
   function viewZenith(lat, lon, satLon, satHeight, satLat) {
@@ -181,6 +191,13 @@
   const isJoin = (rule) => rule.rule === JOIN_RULE.rule && rule.gamma === JOIN_RULE.gamma;
 
   // `sunUp` is the sine of the sun's elevation at the pixel.
+  // seam_rank: the view angle at which a 1 km pixel is as large as this
+  // satellite's, before any penalty. A 1 km imager's is its view angle.
+  function pixelRank(sat, angle) {
+    if (!sat.coarse) return angle;
+    return Math.acos(Math.min(1, Math.max(-1, Math.cos(angle * RAD) / sat.coarse))) / RAD;
+  }
+
   function rankOf(rule, sat, angle, penalty, sunUp) {
     const base = angle + penalty;
     if (!rule || rule.rule === "steepest" || !sat.coarse) return base;
@@ -237,9 +254,9 @@
 
   const api = {
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
-    SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, positions, viewZenith, viewAngle, sunDirection, satVector,
+    SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG,
-    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
+    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;
