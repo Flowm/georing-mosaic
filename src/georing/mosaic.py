@@ -67,6 +67,15 @@ HAZE_PHASE = 0.6
 HAZE_PHASE_SUN_DEG = (10.0, 20.0)
 HAZE_HOT_SPOT_DEG = (40.0, 30.0)
 HAZE_FORWARD_DEG = (70.0, 90.0)
+# A view that faces the sun, the phase angle past the first of
+# HAZE_FACING_DEG, has its index HAZE_FACING times larger again by the second,
+# at any height of the sun past the first of HAZE_FACING_SUN_DEG (full at the
+# second). With the sun 6-15 degrees up such a view shows clear sea 100-150
+# levels brighter, the sun's glint off it more than the air, and land under a
+# bluish veil with no more detail; in twilight both views are dark.
+HAZE_FACING = 1.5
+HAZE_FACING_DEG = (110.0, 130.0)
+HAZE_FACING_SUN_DEG = (3.0, 6.0)
 # A Seam widens toward, and a view loses weight to, a neighbour with less
 # penalty by at most this much of the difference, glint and haze together:
 # a large haze penalty decides who takes a place, not how wide the feather is.
@@ -202,8 +211,11 @@ def haze_penalty(
 
     hot, forward = ramp(HAZE_HOT_SPOT_DEG), ramp(HAZE_FORWARD_DEG)
     high = np.clip((elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0]), 0.0, 1.0)
+    risen = np.clip((elevation - HAZE_FACING_SUN_DEG[0]) / (HAZE_FACING_SUN_DEG[1] - HAZE_FACING_SUN_DEG[0]), 0.0, 1.0)
+    facing = ramp(HAZE_FACING_DEG) * risen
     slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
-    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (1 + HAZE_PHASE * high * (hot + forward))
+    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (
+        1 + HAZE_PHASE * high * (hot + forward) + HAZE_FACING * facing)
     haze = HAZE_DEG_PER_UNIT * np.maximum(index - HAZE_START, 0.0)
     return (day * haze).astype(np.float32)
 

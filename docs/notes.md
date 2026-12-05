@@ -1098,6 +1098,28 @@ the high-cloud layer can ignore.
   dusk look as before. A penalty flattening as the measured excess does,
   60° · ln(1 + 0.45 (index − 1)), also gave Greece to MTG-I1 but lifted
   12.1–15.2% at 06:00 against 12.5–13.0%.
+- Views facing a low sun, the geo-test stack against geo, 2026-12-03 11:00 to
+  12-04 14:00, at 2.4 km, where the two took different satellites. West of
+  Himawari at dusk (93–106°E, 32–8°S, 11:00, the sun 10.5° up) Himawari at
+  53° faced the sun (phase 132°, 27.5° from the mirror image): its glint
+  penalty 34, haze 63, against Meteosat-9's haze 149 at 64.7°. Where
+  Meteosat-9 showed dark sea Himawari was 107–113 levels brighter (median;
+  quartiles 86–139), on both days; at 12:00 (sun 3°) both were dark, 0. On
+  dark sea where Himawari took Meteosat-9's place, binned by the sun:
+  0–6° 0–5 levels, 6–9° 16–88, 9–15° 79–151 at 15–35° from the mirror
+  image, 20–30° about 40, over 30° 0–12. Over land, MTG-I1 taking
+  Meteosat-9's place at 04:00 (sun 6–11°, phase 121°) was 10–44 levels
+  brighter by latitude band, its blue 9–61 more, its detail 0.96–1.12 times
+  Meteosat-9's; Greece at 06:00 (sun 4°, phase 88°) 0, detail 1.24 times.
+  Joined again with a view facing the sun given another 1.5 times its index past 110–130° of
+  phase above 3–6° of sun: on 2026-11-28 12:00 the dark sea of 93–106°E
+  lifted more than 20 levels went from 10.8% to 0.3%, and the band's edge
+  went; on 11-17 04:00 inland southern Africa (26–36°E, 30–6°S) from 64% to
+  16%, its detail 0.91 times. Of ten stored Slots, the other seven (Greece
+  at 06:00 among them) did not change, the lift over 10–110°E within 0.1
+  point. Facing the sun at any height, twilight included, gave Meteosat-9's
+  night layer the dusk on 11-17 12:00: its low cloud pale blue and the sea
+  mottled.
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in

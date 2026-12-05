@@ -39,7 +39,9 @@ Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
     angle) − 1) / sin(sun elevation) past 1, with no cap, the sun taken no
     lower than 5°, the index 1.6 times as large where the sun stands behind
     the satellite (phase angle under 30–40°) or ahead of it (over 70–90°)
-    with the sun above 20°, not at all below 10°, where it was not measured;
+    with the sun above 20°, not at all below 10°, where it was not measured,
+    with another 1.5 times its value added where the view faces the sun
+    (phase over 110–130°) and the sun is above 3–6°, at any height of it;
     all faded in as the sun rises from −2° to 2°: by night the Rendering is
     infrared. On clear sea a neighbour's Rendering was brighter than
     Meteosat-9's steep view by a median of 9 levels where the index was
@@ -85,6 +87,18 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
   against 100–140°, though MTG-I1's Rendering was the clearer and much the
   sharper. Faded in from 10° to 20° of sun it goes to MTG-I1, and the lift
   of dark sea on 10 Slots moves by at most 1.6 points.
+- **No more weight for a view facing a low sun**: with the phase term
+  only above 10–20° of sun, a view facing a sun 6–15° up was ranked by its
+  air mass alone. Himawari took the sea west of 100°E at dusk (11:00–12:00,
+  10–35°S) facing the sun, 25–35° from its mirror image, its clear sea
+  100–150 levels brighter than Meteosat-9's in a band with a hard edge,
+  and MTG-I1 took inland southern Africa at 04:00 under a bluish veil with
+  no more detail. The glint there is the sun's mirror image widened by a
+  grazing sun (a Cox–Munk model with Fresnel reflection gives it 10 to 100
+  times the brightness it has at the same angle under a high sun), but the
+  join has no land mask, and over land the veil is the air's. Adding
+  another 1.5 times the index past 110–130° of phase gives both to
+  Meteosat-9, and leaves Greece at sunrise (phase 88°) to MTG-I1.
 - **A haze penalty that flattens as the measurements do**, 60° · ln(1 +
   0.45 (index − 1)): it fits the excess brightness within 4 levels up to an
   index of 8, but lifted 1–2 points more of the dark sea than the linear
