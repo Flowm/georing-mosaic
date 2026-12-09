@@ -124,22 +124,13 @@ COMPARISON_SCENES = (
                     "the sun's reflection on the Indian Ocean south of India"),
     # The holdout set: another day, other places. SLIDER no longer held the
     # references of five, two of Himawari, the day of FCI and its warm night,
-    # when they were first kept, and they were dropped.
-    ComparisonScene("h-night-cold", "goes-east", _slot(14, 8, 9), (-66, -40, -56, -28),
-                    "the Pampas at the end of winter: cold clear ground", "holdout"),
-    ComparisonScene("h-dusk", "goes-east", _slot(14, 22, 9), (-68, -22, -50, -2),
-                    "dusk over Brazil and Bolivia", "holdout"),
-    ComparisonScene("h-snow", "goes-east", _slot(14, 15, 9), (-74, -40, -66, -30),
-                    "snow on the Andes at the end of winter", "holdout"),
+    # when they were first kept, and they were dropped. On 2026-12-10 it no
+    # longer held five more, GOES-East's three and Meteosat-9's two, which
+    # were not kept either, and they were dropped too.
     ComparisonScene("h-lowsun", "meteosat-0", _slot(14, 13), (-40, 45, -5, 62),
                     "the North Atlantic under a low midday sun", "holdout"),
     ComparisonScene("h-limb-dusk", "meteosat-0", _slot(14, 21), (-68, -40, -45, 5),
                     "MTG-I1's western limb at dusk over Brazil and the South Atlantic", "holdout"),
-    # SLIDER no longer held Meteosat-9 for 14 September when it was added.
-    ComparisonScene("h-day-seviri", "meteosat-iodc", _slot(1, 7, 10), (44, 14, 59, 28),
-                    "Arabia and Oman before noon: desert and the Arabian Sea", "holdout"),
-    ComparisonScene("h-night-seviri", "meteosat-iodc", _slot(1, 20, 10), (84, 4, 98, 22),
-                    "the Bay of Bengal, Bangladesh and Myanmar at night", "holdout"),
 )
 
 

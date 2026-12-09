@@ -428,9 +428,12 @@ reading".
   On 2026-11-15 the local `work/` was deleted and five holdout references
   (2026-09-14, Himawari and Meteosat) were lost for good; their scenes were
   dropped. On 2026-11-18 every remaining scene's reference was in
-  `work/comparison/reference/`. Decide where the Comparison scenes'
-  references and Disks are to live, and whether Himawari gets holdout
-  scenes again, on a day SLIDER still holds.
+  `work/comparison/reference/`; that directory was deleted again later, and
+  on 2026-12-10 five more holdout references (GOES-East's three and
+  Meteosat-9's two) were gone from SLIDER, their scenes dropped. The holdout
+  set is now h-lowsun and h-limb-dusk, both MTG-I1's. Decide where the
+  Comparison scenes' references and Disks are to live, and build a new
+  holdout set for every satellite on a day SLIDER still holds.
 - **The two sides of a Seam differ in colour.** The 5° feather turns the line
   into a gradient; the difference itself remains. Off Brazil at 18:00
   Meteosat's side of the sea was grey-beige and GOES-East's blue, until the

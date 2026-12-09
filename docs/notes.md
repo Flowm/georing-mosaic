@@ -309,18 +309,18 @@ now.
 | storms-east | tuning | Meteosat, 18:00 | thunderstorms over Tanzania and Lake Victoria | 23, 20, 24 | – | 3, 2, 2 |
 | h-day-ahi | holdout | Himawari, 03:00 | Borneo, Java and Sulawesi | 8, 10, 10 | 3, 7, 8 | 1, 5, 5 (reference lost) |
 | h-day-fci | holdout | Meteosat, 12:00 | Iberia, Morocco, the western Mediterranean | 10, 11, 26 | 2, 5, 8 | 0, 3, 6 (reference lost) |
-| h-night-cold | holdout | GOES-East, 08:00 | the Pampas at the end of winter | 39, 36, 41 | 36, 37, 40 | 3, 4, 4 |
+| h-night-cold | holdout | GOES-East, 08:00 | the Pampas at the end of winter | 39, 36, 41 | 36, 37, 40 | 3, 4, 4 (reference lost) |
 | h-night-warm | holdout | Meteosat, 01:00 | Libya and Egypt | 22, 27, 31 | 26, 34, 42 | 3, 2, 2 (reference lost) |
 | h-dawn | holdout | Himawari, 22:00 | Korea, Japan, the East China Sea | 18, 22, 26 | 17, 20, 23 | 8, 12, 15 (reference lost) |
-| h-dusk | holdout | GOES-East, 22:00 | Brazil and Bolivia | 20, 14, 24 | 13, 13, 17 | 4, 4, 4 |
-| h-snow | holdout | GOES-East, 15:00 | the Andes at the end of winter | 8, 7, 16 | 3, 9, 4 | 2, 6, 4 |
+| h-dusk | holdout | GOES-East, 22:00 | Brazil and Bolivia | 20, 14, 24 | 13, 13, 17 | 4, 4, 4 (reference lost) |
+| h-snow | holdout | GOES-East, 15:00 | the Andes at the end of winter | 8, 7, 16 | 3, 9, 4 | 2, 6, 4 (reference lost) |
 | h-glint | holdout | Himawari, 22:00 | the central Pacific near 4°N 170°E | 13, 17, 22 | 6, 9, 10 | 4, 7, 8 (reference lost) |
-| day-seviri | tuning | Meteosat-9, 06:00 | India before noon | – | – | 27, 23, 14 |
-| snow-seviri | tuning | Meteosat-9, 06:00 | the Karakoram, the Himalaya and Tibet | – | – | 28, 22, 17 |
+| day-seviri | tuning | Meteosat-9, 06:00 | India before noon | – | – | 27, 21, 15 |
+| snow-seviri | tuning | Meteosat-9, 06:00 | the Karakoram, the Himalaya and Tibet | – | – | 28, 22, 18 |
 | dusk-seviri | tuning | Meteosat-9, 13:00 | the Arabian Sea and southern India at dusk | – | – | 10, 11, 13 |
 | night-seviri | tuning | Meteosat-9, 18:00 | India at midnight | – | – | 17, 21, 25 |
-| h-day-seviri | holdout | Meteosat-9, 07:00 (2026-10-01) | Arabia and Oman | – | – | 17, 10, 17 |
-| h-night-seviri | holdout | Meteosat-9, 20:00 (2026-10-01) | the Bay of Bengal, Bangladesh, Myanmar | – | – | 4, 4, 4 |
+| h-day-seviri | holdout | Meteosat-9, 07:00 (2026-10-01) | Arabia and Oman | – | – | 17, 10, 17 (reference lost) |
+| h-night-seviri | holdout | Meteosat-9, 20:00 (2026-10-01) | the Bay of Bengal, Bangladesh, Myanmar | – | – | 4, 4, 4 (reference lost) |
 | glint-seviri | tuning | Meteosat-9, 03:00 (2026-11-19) | the sun's reflection south of India | – | – | 33, 28, 25 |
 | limb-south-dawn | tuning | Meteosat, 03:00 (2026-11-19) | sea ice and cloud on MTG-I1's southern limb at dawn | – | – | 16, 15, 15 |
 | lowsun | tuning | GOES-West, 19:00 (2026-11-15) | the North Pacific under a low midday sun | – | – | 7, 9, 10 |
@@ -356,6 +356,16 @@ h-day-ahi, h-dawn and h-glint (Himawari) and of h-day-fci and h-night-warm
 (Meteosat) are lost with it: SLIDER no longer held 2026-09-14 for those two
 satellites. Their figures stand as last measured and can no longer be
 measured again. Every other reference was still on SLIDER that day.
+On 2026-12-10 SLIDER no longer held h-night-cold, h-dusk and h-snow
+(GOES-East, 2026-09-14) or h-day-seviri and h-night-seviri (Meteosat-9,
+2026-10-01), and `work/comparison/` had been deleted since 2026-11-18, so
+their references are lost too and their scenes were dropped the same way.
+The holdout set is down to h-lowsun and h-limb-dusk, both MTG-I1's. The
+ten tuning references not yet kept again were fetched that day, and all 23
+are in `work/comparison/reference/`. Eight of those ten scored as in the
+table; day-seviri (26.5, 21.3, 14.5, green 2 better) and snow-seviri (28.2,
+21.9, 17.6, blue 1 worse) had moved since they were last measured, by no
+change of 2026-12-09: Meteosat-9 sees both at 25–45°.
 Over the water of the Great Bahama Bank (79.5–77.5°W, 23–25.5°N) the day
 scene's mean colour is 44, 84, 105 against CIRA's 43, 90, 107; before tuning
 it was 44, 81, 106.
