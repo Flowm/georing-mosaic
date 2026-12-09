@@ -76,6 +76,15 @@ HAZE_FORWARD_DEG = (70.0, 90.0)
 HAZE_FACING = 1.5
 HAZE_FACING_DEG = (110.0, 130.0)
 HAZE_FACING_SUN_DEG = (3.0, 6.0)
+# Over water the facing ramp starts HAZE_FACING_WATER_DEG lower, as the
+# phase term comes in with the sun (HAZE_PHASE_SUN_DEG): from a phase of 95
+# degrees, sea under a high sun shows the veil where land shows no more than
+# haze it keeps its detail through. Water is the share of the Recipe's land
+# mask's water in cells of WATER_GRID_DEG, blurred by WATER_BLUR_DEG so that
+# the rank does not draw the coast.
+HAZE_FACING_WATER_DEG = 15.0
+WATER_GRID_DEG = 0.1
+WATER_BLUR_DEG = 0.5
 # A Seam widens toward, and a view loses weight to, a neighbour with less
 # penalty by at most this much of the difference, glint and haze together:
 # a large haze penalty decides who takes a place, not how wide the feather is.
@@ -184,13 +193,14 @@ def seam_rank(zenith: np.ndarray, pixel_km: float) -> np.ndarray:
 
 def haze_penalty(
     lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
-    sat_lon: float, sat_height: float, sat_lat: float = 0.0,
+    sat_lon: float, sat_height: float, sat_lat: float = 0.0, water: np.ndarray | float = 0.0,
 ) -> np.ndarray:
     """Return how many degrees a view counts as more slanted for the sunlit air it looks through.
 
     ``lat`` is a column and ``lon`` a row, as for `view_zenith`; ``zenith``
-    is the view angle on their grid and ``sun`` is `sun_direction`. See
-    ``HAZE_START`` for the index; none by night.
+    is the view angle on their grid and ``sun`` is `sun_direction`. ``water``
+    is the share of water there, 0 to 1 (`water_share`). See ``HAZE_START``
+    for the index; none by night.
     """
     lat_r = np.radians(lat, dtype=np.float32)[:, None]
     lon_r = np.radians(lon, dtype=np.float32)[None, :]
@@ -212,7 +222,8 @@ def haze_penalty(
     hot, forward = ramp(HAZE_HOT_SPOT_DEG), ramp(HAZE_FORWARD_DEG)
     high = np.clip((elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0]), 0.0, 1.0)
     risen = np.clip((elevation - HAZE_FACING_SUN_DEG[0]) / (HAZE_FACING_SUN_DEG[1] - HAZE_FACING_SUN_DEG[0]), 0.0, 1.0)
-    facing = ramp(HAZE_FACING_DEG) * risen
+    shift = HAZE_FACING_WATER_DEG * high * water
+    facing = np.clip((phase - HAZE_FACING_DEG[0] + shift) / (HAZE_FACING_DEG[1] - HAZE_FACING_DEG[0]), 0.0, 1.0) * risen
     slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
     index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (
         1 + HAZE_PHASE * high * (hot + forward) + HAZE_FACING * facing)
@@ -222,11 +233,39 @@ def haze_penalty(
 
 def view_penalty(
     lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
-    sat_lon: float, sat_height: float, sat_lat: float = 0.0,
+    sat_lon: float, sat_height: float, sat_lat: float = 0.0, water: np.ndarray | float = 0.0,
 ) -> np.ndarray:
     """Return the degrees a view counts as more slanted for scattered light: `glint_penalty` plus `haze_penalty`."""
     return (glint_penalty(lat, lon, sun, sat_lon, sat_height, sat_lat)
-            + haze_penalty(lat, lon, zenith, sun, sat_lon, sat_height, sat_lat))
+            + haze_penalty(lat, lon, zenith, sun, sat_lon, sat_height, sat_lat, water))
+
+
+def water_share(land_mask: str) -> np.ndarray:
+    """Return the share of water, 0 to 1, in cells of ``WATER_GRID_DEG`` from north and from 180 degrees west.
+
+    ``land_mask`` is the Recipe's GSHHS mask, a whole-world grid in degrees
+    with 0 for water and 100 for land. The share is blurred by
+    ``WATER_BLUR_DEG`` (``HAZE_FACING_WATER_DEG``).
+    """
+    import rasterio
+    from rasterio.enums import Resampling
+    from scipy.ndimage import gaussian_filter
+
+    rows, cols = round(180 / WATER_GRID_DEG), round(360 / WATER_GRID_DEG)
+    with rasterio.open(land_mask) as src:
+        if any(abs(a - b) > 1e-3 for a, b in zip(src.bounds, (-180, -90, 180, 90))):
+            raise ValueError(f"{land_mask} does not span the world in degrees: {src.bounds}")
+        land = src.read(1, out_shape=(rows, cols), resampling=Resampling.average).astype(np.float32) / 100
+    sigma = WATER_BLUR_DEG / WATER_GRID_DEG
+    return (1 - gaussian_filter(land, sigma, mode=("nearest", "wrap"))).astype(np.float32)
+
+
+def water_at(share: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+    """Return `water_share` on the grid of a column ``lat`` and a row ``lon``."""
+    rows, cols = share.shape
+    iy = np.clip(((90 - np.asarray(lat)) / WATER_GRID_DEG).astype(int), 0, rows - 1)
+    ix = np.clip(((np.asarray(lon) + 180) / WATER_GRID_DEG).astype(int), 0, cols - 1)
+    return share[iy[:, None], ix[None, :]]
 
 
 def blend(
@@ -317,6 +356,7 @@ def join_renderings(
     slot: str,
     threads: int,
     zoom: int = ZOOM,
+    land_mask: str | None = None,
 ) -> None:
     """Join the lossless renders into one lossless Mosaic at ``dest``.
 
@@ -326,6 +366,7 @@ def join_renderings(
     Each pixel comes from the satellite whose pixel there is finest by
     `seam_rank`, unless it looks into the sun's reflection or through a long
     slant of sunlit air there at ``slot`` (`view_penalty`, ``blend``). A position the Satellite set does not name counts as 1 km.
+    ``land_mask`` is the Recipe's (`water_share`); without it all is land.
     """
     import rasterio
     from rasterio.enums import ColorInterp, Resampling
@@ -342,6 +383,7 @@ def join_renderings(
 
     orbits = {position: satellite_positions(path) for position, path in renders.items()}
     sun = sun_direction(datetime.fromisoformat(slot))
+    share = water_share(land_mask) if land_mask else None
 
     local = threading.local()
 
@@ -376,7 +418,8 @@ def join_renderings(
         if len(seen) == 1:
             penalties = {seen[0]: np.float32(0.0)}
         else:
-            penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1]) for p in seen}
+            water = water_at(share, lat, lon) if share is not None else 0.0
+            penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1], water=water) for p in seen}
         # How far a Seam reaches here at most (blend).
         most = np.maximum.reduce(list(penalties.values()))
         reach = (SEAM_WIDTH_DEG + GLINT_FEATHER * np.minimum(most, PENALTY_FEATHER_CAP_DEG)

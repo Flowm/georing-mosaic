@@ -22,6 +22,7 @@
   const HAZE_FACING = 1.5;
   const HAZE_FACING_DEG = [110.0, 130.0];
   const HAZE_FACING_SUN_DEG = [3.0, 6.0];
+  const HAZE_FACING_WATER_DEG = 15.0;
   const PENALTY_FEATHER_CAP_DEG = 20.0;
   const PENALTY_SHARED_FEATHER = 0.25;
   const RAD = Math.PI / 180;
@@ -133,7 +134,9 @@
   }
 
   // haze_penalty, for one point at view angle `zenith`; `sat` as above.
-  function hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith) {
+  // `water` is the share of water there, 0 to 1 (the join's water_share; the
+  // page passes its own land mask, unblurred).
+  function hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
     const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
     const sunUp = up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2];
     const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
@@ -146,14 +149,15 @@
     const slant = 1 / Math.cos(Math.min(zenith, 89) * RAD) - 1;
     const high = Math.min(1, Math.max(0, (elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0])));
     const risen = Math.min(1, Math.max(0, (elevation - HAZE_FACING_SUN_DEG[0]) / (HAZE_FACING_SUN_DEG[1] - HAZE_FACING_SUN_DEG[0])));
-    const facing = ramp(HAZE_FACING_DEG) * risen;
+    const shift = HAZE_FACING_WATER_DEG * high * water;
+    const facing = Math.min(1, Math.max(0, (phase - HAZE_FACING_DEG[0] + shift) / (HAZE_FACING_DEG[1] - HAZE_FACING_DEG[0]))) * risen;
     const index = slant / Math.sin(Math.max(elevation, HAZE_SUN_FLOOR_DEG) * RAD) * (1 + HAZE_PHASE * high * (ramp(HAZE_HOT_SPOT_DEG) + ramp(HAZE_FORWARD_DEG)) + HAZE_FACING * facing);
     return day * HAZE_DEG_PER_UNIT * Math.max(index - HAZE_START, 0);
   }
 
   // view_penalty: glint and haze together.
-  function viewPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith) {
-    return glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) + hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith);
+  function viewPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
+    return glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) + hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water);
   }
 
   // A pixel's footprint on the ground, in km. The imager steps by a fixed
@@ -260,7 +264,7 @@
   const api = {
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
-    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG,
+    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
     PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

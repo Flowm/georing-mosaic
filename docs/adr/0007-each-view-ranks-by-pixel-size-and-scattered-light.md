@@ -41,7 +41,9 @@ Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
     the satellite (phase angle under 30–40°) or ahead of it (over 70–90°)
     with the sun above 20°, not at all below 10°, where it was not measured,
     with another 1.5 times its value added where the view faces the sun
-    (phase over 110–130°) and the sun is above 3–6°, at any height of it;
+    (phase over 110–130°) and the sun is above 3–6°, at any height of it,
+    and over water from 15° less as the sun rises from 10° to 20° (the
+    Recipe's land mask, its share of water at 0.1° blurred by 0.5°);
     all faded in as the sun rises from −2° to 2°: by night the Rendering is
     infrared. On clear sea a neighbour's Rendering was brighter than
     Meteosat-9's steep view by a median of 9 levels where the index was
@@ -95,10 +97,18 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
   and MTG-I1 took inland southern Africa at 04:00 under a bluish veil with
   no more detail. The glint there is the sun's mirror image widened by a
   grazing sun (a Cox–Munk model with Fresnel reflection gives it 10 to 100
-  times the brightness it has at the same angle under a high sun), but the
-  join has no land mask, and over land the veil is the air's. Adding
-  another 1.5 times the index past 110–130° of phase gives both to
-  Meteosat-9, and leaves Greece at sunrise (phase 88°) to MTG-I1.
+  times the brightness it has at the same angle under a high sun), but over
+  land the veil is the air's. Adding another 1.5 times the index past
+  110–130° of phase gives both to Meteosat-9, and leaves Greece at sunrise
+  (phase 88°) to MTG-I1.
+- **The facing ramp from 110° over land as over sea** (until 2026-12-09):
+  under a high sun a view at a phase of 95–110° shows clear sea milky, and
+  it kept the Bay of Bengal at 09:00, 43.5% of its dark sea lifted more than
+  20 levels. Starting the ramp 15° lower everywhere fixed the sea but handed
+  land to Meteosat-9's 3 km where the slanted view kept its detail (inland
+  southern Africa at 05:00, 5.79 to 5.47); over water only, 31.3% in the Bay
+  and the land as before. A ramp from 95° at any sun handed dusk to
+  Meteosat-9's night layer (8 points more lift at 16:00).
 - **A haze penalty that flattens as the measurements do**, 60° · ln(1 +
   0.45 (index − 1)): it fits the excess brightness within 4 levels up to an
   index of 8, but lifted 1–2 points more of the dark sea than the linear

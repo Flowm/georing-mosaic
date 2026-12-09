@@ -22,6 +22,7 @@ from prefect.futures import as_completed
 
 from georing.catalogue import Catalogue, mosaic_id, stamp, to_slot
 from georing.lights.cog import LOGIN, NoLogin, lights_path
+from georing.render import LAND_MASK
 from georing.satellites import InDataStore, by_position
 from georing.settings import Settings, load_dotenv, settings
 from georing.step import SCRATCH_NEEDED_GB, StepFailed, run_step, runtime_env
@@ -168,6 +169,7 @@ def join(sources: dict[str, str], slot: datetime, scratch: str) -> None:
     _step(
         cfg, "mosaic join", "georing.mosaic:join_renderings", _env(cfg, Path(scratch)),
         renders=sources, dest=f"{scratch}/mosaic.tif", slot=slot.isoformat(), threads=cfg.all_cores,
+        land_mask=str(cfg.static / "satpy" / "composites" / LAND_MASK),
     )
 
 

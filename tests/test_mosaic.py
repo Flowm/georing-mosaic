@@ -156,6 +156,44 @@ def test_a_slanted_view_under_a_low_sun_counts_as_hazy_and_none_by_night():
     assert haze_penalty(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
 
 
+def test_a_view_facing_a_high_sun_counts_as_hazier_over_water():
+    from datetime import datetime
+
+    sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 0 E
+    lat, lon = np.array([0.0]), np.array([30.0])
+    # From 100 E the view at 30 E runs east, away from a sun 60 degrees up in the west: a
+    # phase of about 108 degrees, short of the facing ramp over land, within it over water.
+    zenith = view_zenith(lat, lon, 100.0, HEIGHT)
+    land = haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT)[0, 0]
+    sea = haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.ones((1, 1)))[0, 0]
+    assert sea > land + 10.0
+    assert haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.zeros((1, 1)))[0, 0] == land
+
+
+def test_the_water_share_is_blurred_across_the_coast(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from georing.mosaic import water_at, water_share
+
+    mask = np.zeros((180, 360), dtype=np.uint8)
+    mask[:, :180] = 100  # land west of 0 E, sea east of it
+    path = tmp_path / "mask.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
+                       crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+        dst.write(mask, 1)
+    share = water_share(str(path))
+    water = water_at(share, np.array([0.0]), np.array([-90.0, -0.05, 0.05, 90.0]))[0]
+    assert water[0] == pytest.approx(0, abs=1e-3) and water[3] == pytest.approx(1, abs=1e-3)
+    assert 0.2 < water[1] < 0.5 < water[2] < 0.8
+
+    with rasterio.open(tmp_path / "half.tif", "w", driver="GTiff", width=180, height=180, count=1,
+                       dtype="uint8", crs="EPSG:4326", transform=from_origin(0, 90, 1, 1)) as dst:
+        dst.write(mask[:, 180:], 1)
+    with pytest.raises(ValueError, match="does not span the world"):
+        water_share(str(tmp_path / "half.tif"))
+
+
 def test_a_pixel_no_satellite_sees_stays_transparent():
     empty = layer(200, np.full((1, 1), 20.0, np.float32))
     empty[1][3] = 0

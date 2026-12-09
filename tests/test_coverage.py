@@ -39,6 +39,7 @@ SOURCE = CORE.read_text()
         "HAZE_FACING",
         "HAZE_FACING_DEG",
         "HAZE_FACING_SUN_DEG",
+        "HAZE_FACING_WATER_DEG",
         "PENALTY_FEATHER_CAP_DEG",
         "PENALTY_SHARED_FEATHER",
     ],
@@ -68,11 +69,11 @@ const C = require(process.argv[1]);
 const when = new Date(process.argv[2]);
 const points = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const sun = C.sunDirection(when);
-const rows = points.map(([lat, lon]) => {
+const rows = points.map(([lat, lon, water]) => {
   const r = Math.PI / 180, cl = Math.cos(lat * r), sl = Math.sin(lat * r), co = Math.cos(lon * r), so = Math.sin(lon * r);
   const positions = C.SATELLITES.map((s) => C.positions(s, when));
   const angle = positions.map((p) => C.viewAngle(lat, lon, p));
-  const penalty = positions.map((p, i) => C.viewPenalty(cl, sl, co, so, sun, C.satVector(p[1]), angle[i]));
+  const penalty = positions.map((p, i) => C.viewPenalty(cl, sl, co, so, sun, C.satVector(p[1]), angle[i], water));
   const share = new Array(angle.length);
   C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share);
   return { angle, penalty, share };
@@ -86,7 +87,9 @@ console.log(JSON.stringify({ sun, positions, rows }));
 def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     when = "2026-11-17T14:00:00+00:00"  # a low sun over the Indian Ocean
     rng = np.random.default_rng(0)
-    points = np.column_stack([rng.uniform(-80, 80, 300), rng.uniform(-180, 180, 300)]).tolist()
+    points = np.column_stack(
+        [rng.uniform(-80, 80, 300), rng.uniform(-180, 180, 300), rng.choice([0.0, 0.4, 1.0], 300)]
+    ).tolist()
     run = subprocess.run(
         ["node", "-e", HARNESS, str(CORE), when],
         input=json.dumps(points), capture_output=True, text=True, check=True,
@@ -96,10 +99,11 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     np.testing.assert_allclose(page["sun"], sun, atol=1e-9)
 
     positions = [[tuple(p) for p in pos] for _, pos in page["positions"]]
-    for (lat, lon), row in zip(points, page["rows"], strict=True):
+    for (lat, lon, water), row in zip(points, page["rows"], strict=True):
         la, lo = np.array([lat]), np.array([lon])
         angles = [float(mosaic.view_angle(la, lo, pos)[0, 0]) for pos in positions]
-        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, *pos[-1])[0, 0])
+        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, *pos[-1],
+                                               water=np.full((1, 1), water, np.float32))[0, 0])
                      for a, pos in zip(angles, positions, strict=True)]
         np.testing.assert_allclose(row["angle"], angles, atol=1e-3)
         # The join works in float32; the haze index divides by the sine of a low sun.

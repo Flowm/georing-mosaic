@@ -1145,6 +1145,30 @@ the high-cloud layer can ignore.
   point. Facing the sun at any height, twilight included, gave Meteosat-9's
   night layer the dusk on 11-17 12:00: its low cloud pale blue and the sea
   mottled.
+- Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
+  09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
+  of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,
+  05:00, 16:00, 11-24 10:00, 11-28 09:00), each box's dark ground lifted
+  over the darkest Rendering (mean levels, and the share over 20), its detail
+  as the mean luminance gradient, against the rule as it was:
+  - the facing ramp starting 15° lower under a sun over 10–20°, over water
+    only (the land mask's share at 0.1°, blurred by 0.5°): the Bay (84–95°E,
+    0–30°N) at 11-28 09:00 27.4 to 21.5 (43.5% to 31.3%), its detail 5.85 to
+    5.66; west of Himawari (93–106°E, 32–8°S) at 11-24 10:00 15.0 to 8.7;
+    southern Africa's seas (20–50°E, 55–30°S) at 11-17 05:00 13.0 to 4.6, its
+    detail 3.47 to 3.03. Inland southern Africa did not move. Worse at
+    11-17 02:00, 80–95°E 8.5 to 11.7 and the Bay 38.0 to 41.7, the sun lower
+    there and Meteosat-9's view of it near its own glint; 10–110°E as a whole
+    6.1 to 5.6 at 09:00, 17.4 to 17.0 at 10:00, 7.2 to 6.5 at 05:00, 12.9 to
+    13.4 at 02:00, 10.2 to 11.0 at 16:00;
+  - the same over land too: the sea as above, but inland southern Africa's
+    detail at 05:00 5.79 to 5.47 and the Bay's 5.85 to 5.14;
+  - the ramp from 95° to 130° at any sun: the lift of 10–110°E went down by
+    0.4–1.4 points by day but up by 1.6 at 02:00 and 8 at 16:00, which hands
+    dusk to Meteosat-9's night layer.
+  Joined with `join_renderings` itself at zoom 6, 11-28 09:00 matched the
+  water-only experiment in the Bay to the level (60.9, 79.6, 92.2 against
+  68.2, 85.3, 97.3 before), India's land unchanged.
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in

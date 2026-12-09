@@ -141,8 +141,11 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   behind the satellite (phase angle under 30–40°) or ahead of it (over
   70–90°) once the sun is above 10–20°, as high as where that was measured,
   with another 1.5 times its value added where the view faces the sun
-  (phase over 110–130°) once it is 3–6° up, faded in as the sun rises
-  from −2° to 2°. The Recipe leaves the light the air scatters into such a
+  (phase over 110–130°) once it is 3–6° up, over water from 15° less once
+  the sun is above 10–20° (the Recipe's land mask, blurred by 0.5°), faded
+  in as the sun rises from −2° to 2°. Over sea such a view shows the sun's
+  light off the water as a veil, over land only haze it keeps its detail
+  through (2026-12-09, the Bay of Bengal at 09:00). The Recipe leaves the light the air scatters into such a
   view as a milky veil, and at twilight as a band of colour; by night the
   Rendering is infrared and the penalty is none. A cap of 80° let both views
   saturate near the terminator, and the slanted one won back a band (south
