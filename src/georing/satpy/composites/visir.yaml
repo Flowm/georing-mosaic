@@ -57,6 +57,13 @@ composites:
     glare_sun: [65, 72]
     glare_angle: [20, 40]
     burnt: [0.88, 0.98]
+    # Bright ground and cloud seen slantwise lose their tint: from a view of
+    # 68 to 80 degrees, times as the day layer's mean goes from 140 to 178.
+    # The Rayleigh correction is relaxed over bright pixels and leaves the
+    # slant path's blue in them: Antarctic ice was cyan on every limb but
+    # Meteosat-9's, whose colour turns grey beyond 58 to 66 degrees.
+    neutral_view: [68, 80]
+    neutral_bright: [0.55, 0.7]
     standard_name: georing
     prerequisites:
       - georing_day

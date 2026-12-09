@@ -243,13 +243,22 @@ class TwilightCompositor(DayNightCompositor):
     far as the day layer is burnt out: as its brightest band goes from
     ``burnt[0]`` to ``burnt[1]`` (0 to 1). Land under the same sun and view
     keeps its cloud by day, and so does a day layer that is not burnt out.
+
+    Bright ground and cloud seen slantwise lose their tint (`untinted`): as
+    the view zenith goes from ``neutral_view[0]`` to ``neutral_view[1]``
+    degrees, times as the day layer's mean goes from ``neutral_bright[0]``
+    to ``neutral_bright[1]`` (0 to 1). The Rayleigh correction is relaxed
+    over bright pixels, so the blue light of a long slant path stays in
+    them: Antarctic ice turned cyan at each satellite's limb, by as much as
+    the satellite sees it slantwise.
     """
 
     def __init__(self, name, *, gain, offset, stretch_start, stretch_end, glare_sun, glare_angle, burnt,
-                 **kwargs):
+                 neutral_view, neutral_bright, **kwargs):
         self.gain, self.offset = tuple(gain), tuple(offset)
         self.stretch = (stretch_start, stretch_end)
         self.glare_sun, self.glare_angle, self.burnt = tuple(glare_sun), tuple(glare_angle), tuple(burnt)
+        self.neutral_view, self.neutral_bright = tuple(neutral_view), tuple(neutral_bright)
         super().__init__(name, **kwargs)
 
     def __call__(self, datasets, optional_datasets=None, **attrs):
@@ -272,7 +281,7 @@ class TwilightCompositor(DayNightCompositor):
         # the sun zenith and glare go with them on a copy made for this call:
         # the compositor itself, which satpy keeps, holds nothing of a render.
         call = copy.copy(self)
-        call._sunz, call._glare = sunz, sea_glare
+        call._sunz, call._satz, call._glare = sunz, satz, sea_glare
         result = DayNightCompositor.__call__(call, datasets, **attrs)
         # Where the satellite was: the night layer's static images have no
         # orbit, so satpy's merged metadata drops it. The Mosaic needs it
@@ -293,11 +302,14 @@ class TwilightCompositor(DayNightCompositor):
     # satpy's own merge, but the bands go through `twilight`.
     def _merge_bands_with_weights(self, day_data, night_data, weights, attrs):
         # Both layers are red, green and blue on every satellite.
-        brightest = day_data.sel(bands=["R", "G", "B"]).max("bands")
+        colour = day_data.sel(bands=["R", "G", "B"])
+        brightest = colour.max("bands")
         weights = weights * (1 - self._glare * _ramp(brightest, self.burnt))
+        mean = colour.mean("bands")
+        colour = mean + (colour - mean) * (1 - _ramp(self._satz, self.neutral_view) * _ramp(mean, self.neutral_bright))
         data = []
         for i, b in enumerate("RGB"):
-            band = twilight(day_data.sel(bands=b), night_data.sel(bands=b), self._sunz, weights,
+            band = twilight(colour.sel(bands=b), night_data.sel(bands=b), self._sunz, weights,
                             self.gain[i], self.offset[i], *self.stretch)
             band.attrs = attrs
             data.append(band)

@@ -300,7 +300,7 @@ now.
 | glint | tuning | GOES-West, 18:00 | the Pacific at 9°S 115°W | 9, 15, 18 | 2, 3, 3 | 1, 2, 1 |
 | snow | tuning | Himawari, 06:00 | Mongolia and Lake Baikal | 16, 16, 19 | 8, 10, 13 | 5, 8, 11 |
 | dust | tuning | Meteosat, 11:00 | the Sahara around Lake Chad | 15, 13, 18 | 3, 4, 6 | 0, 2, 4 |
-| day-ahi | tuning | Himawari, 06:00 | Australia and the Coral Sea | 9, 11, 13 | 3, 5, 5 | 1, 3, 3 |
+| day-ahi | tuning | Himawari, 06:00 | Australia and the Coral Sea | 9, 11, 13 | 3, 5, 5 | 2, 3, 4 |
 | day-fci | tuning | Meteosat, 11:00 | the Gulf of Guinea and central Africa | 14, 17, 23 | 3, 5, 5 | 0, 2, 2 |
 | night-warm | tuning | Meteosat, 00:00 | the Sahara and the Sahel | 30, 37, 43 | 35, 45, 56 | 2, 1, 1 |
 | dawn | tuning | GOES-East, 11:00 | the Caribbean and Venezuela | 11, 19, 25 | 16, 13, 15 | 8, 9, 10 |
@@ -322,11 +322,11 @@ now.
 | h-day-seviri | holdout | Meteosat-9, 07:00 (2026-10-01) | Arabia and Oman | – | – | 17, 10, 17 |
 | h-night-seviri | holdout | Meteosat-9, 20:00 (2026-10-01) | the Bay of Bengal, Bangladesh, Myanmar | – | – | 4, 4, 4 |
 | glint-seviri | tuning | Meteosat-9, 03:00 (2026-11-19) | the sun's reflection south of India | – | – | 33, 28, 25 |
-| limb-south-dawn | tuning | Meteosat, 03:00 (2026-11-19) | sea ice and cloud on MTG-I1's southern limb at dawn | – | – | 15, 15, 15 |
+| limb-south-dawn | tuning | Meteosat, 03:00 (2026-11-19) | sea ice and cloud on MTG-I1's southern limb at dawn | – | – | 16, 15, 15 |
 | lowsun | tuning | GOES-West, 19:00 (2026-11-15) | the North Pacific under a low midday sun | – | – | 7, 9, 10 |
 | limb-dawn | tuning | Meteosat, 02:00 (2026-11-16) | the Indian Ocean on MTG-I1's eastern limb at dawn | – | – | 21, 21, 20 |
 | h-limb-dusk | holdout | Meteosat, 21:00 (2026-11-14) | MTG-I1's western limb at dusk over Brazil and the South Atlantic | – | – | 10, 10, 10 |
-| h-lowsun | holdout | Meteosat, 13:00 (2026-11-14) | the North Atlantic under a low midday sun | – | – | 8, 12, 17 |
+| h-lowsun | holdout | Meteosat, 13:00 (2026-11-14) | the North Atlantic under a low midday sun | – | – | 10, 12, 16 |
 
 The five scenes whose reference was lost were dropped from `georing-compare`
 on 2026-11-18; their rows keep the figures last measured. Exact figures are
@@ -445,6 +445,20 @@ What the Recipe changes from `geo_color`:
   slantwise. CIRA's GeoColor draws it the same (limb-south-dawn): means
   155.8, 159.8, 161.8 against CIRA's 156.6, 159.7, 162.1, burnt-out pixels
   21.4% against 20.0%. It is left as it is.
+- **Bright ground and cloud seen slantwise lose their tint** (2026-12-09,
+  `neutral_view`, `neutral_bright`): toward the day layer's mean, by a ramp
+  of the view from 68° to 80° times one of that mean from 140 to 178. The
+  Rayleigh correction is relaxed over bright targets (pyspectral takes out
+  20% of the red's share at a dark pixel and all of it at a bright one), so
+  the slant path's blue stays in them. Antarctic ice at 08:00 on 2026-11-17
+  had a blue to red ratio of 1.065 to 1.075 on Himawari's limb, 1.02 to 1.06
+  on MTG-I1's and 1.02 to 1.05 on GOES-East's, and was cyan in the Mosaic
+  wherever Meteosat-9 did not show it: its colour turns grey beyond 58° to
+  66°. Afterwards, with Himawari's curves below, it was 1.005 to 1.022,
+  1.004 to 1.011 and 1.010 to 1.030 from 70° to 85°, Meteosat-9's 1.000 to
+  1.006. Dark sea and dark land keep their colour. Of the Comparison scenes
+  limb-south-dawn moved most (15.3, 15.4, 15.3 to 15.5, 15.3, 15.3);
+  limb-dawn and h-limb-dusk moved by 0.2 at most.
 - **Rayleigh correction fades out toward the terminator,** from full at a sun
   angle of 70° to a tenth at 88°. At full strength it takes out more blue than
   a low sun puts in, and dusk turns olive.
@@ -465,6 +479,17 @@ What the Recipe changes from `geo_color`:
   day-ahi and glint-ahi, FCI off day-fci and dust. From level 140 up the three
   share one curve read off all of them, so bright cloud matches at a Seam.
   Below, FCI's blue is lifted most: satpy over-corrects its 0.44 µm band.
+  Since 2026-12-09 Himawari's leaves the shared one from 140 up, red raised
+  by up to 3 levels and blue lowered by up to 4. CIRA's Himawari GeoColor
+  draws cloud bluer than its GOES and Meteosat (blue to red 1.027 on
+  day-ahi's cloud), the shared curve copied that, and the Seams showed it:
+  at 08:00 on 2026-11-17 cloud under a view of up to 50° had 1.039 on
+  Himawari, 0.999 on MTG-I1, 0.984 on Meteosat-9 and 0.99 to 1.00 on
+  GOES-East; afterwards Himawari's was 1.011. day-ahi went from 1.2, 3.1,
+  3.2 to 1.5, 3.1, 3.7 off CIRA, glint-ahi from 1.7, 2.5, 4.1 to 1.9, 2.5,
+  4.0, snow from 5.4, 7.6, 10.6 to 5.2, 7.6, 11.3, h-lowsun (MTG-I1, by the
+  slant fade above) from 8.1, 11.8, 17.3 to 9.6, 11.5, 16.2; the other
+  scenes did not move.
 - **The infrared cloud layer is white**, opaque by its temperature
   (`georing_high_clouds`): CIRA draws it white (Miller et al. 2020, Eq. 8),
   `geo_color` greys it by temperature too, which left cold clear ground and

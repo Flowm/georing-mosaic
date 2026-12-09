@@ -137,7 +137,7 @@ def test_the_twilight_compositor_stretches_and_blends_by_sun_zenith(monkeypatch)
     orbit = {"satellite_actual_latitude": -6.5, "satellite_actual_longitude": 46.1, "satellite_actual_altitude": 3.6e7}
     comp = TwilightCompositor("georing", lim_low=82, lim_high=86, gain=(1.0, 1.0, 1.2), offset=(0, 0, 51),
                               stretch_start=76, stretch_end=78, glare_sun=(60, 65), glare_angle=(20, 40),
-                              burnt=(0.88, 0.98))
+                              burnt=(0.88, 0.98), neutral_view=(68, 80), neutral_bright=(0.55, 0.7))
     day = layer([[0.5] * 3] * 3 + [[1.0] * 3, [0.5] * 3])
     day.attrs["orbital_parameters"] = orbit
     sea = grid([0.0] * 5)
@@ -157,6 +157,38 @@ def test_the_twilight_compositor_stretches_and_blends_by_sun_zenith(monkeypatch)
     np.testing.assert_allclose(unmasked.values[:, 0, 3], [1.0, 1.0, 1.0])
     # The compositor, which satpy keeps, holds nothing of a render.
     assert not hasattr(comp, "_sunz") and not hasattr(comp, "_glare")
+
+
+def test_bright_ground_seen_slantwise_loses_its_tint(monkeypatch):
+    from pyresample.geometry import AreaDefinition
+    from satpy.composites import fill
+    from satpy.modifiers import angles
+
+    from georing.recipe import TwilightCompositor
+
+    monkeypatch.setattr(fill, "enhance2dataset", lambda data, *a, **k: data)
+    area = AreaDefinition("row", "", "", "EPSG:4326", 4, 1, (0, -0.5, 4, 0.5))
+
+    def grid(values):
+        return xr.DataArray(da.from_array(np.array([values], dtype=np.float64)), dims=("y", "x"), attrs={"area": area})
+
+    # Cyan ice at 85, 74 and 50 degrees from vertical, and dark blue sea at 85.
+    satz = grid([85.0, 74.0, 50.0, 85.0])
+    monkeypatch.setattr(angles, "get_angles", lambda data: (grid([0.0] * 4), satz, grid([0.0] * 4), grid([40.0] * 4)))
+    comp = TwilightCompositor("georing", lim_low=82, lim_high=86, gain=(1.0, 1.0, 1.0), offset=(0, 0, 0),
+                              stretch_start=76, stretch_end=78, glare_sun=(60, 65), glare_angle=(20, 40),
+                              burnt=(0.88, 0.98), neutral_view=(68, 80), neutral_bright=(0.55, 0.7))
+    ice, sea = [0.75, 0.8, 0.85], [0.05, 0.15, 0.3]
+    data = np.array([ice, ice, ice, sea], dtype=np.float64).T[:, None, :]
+    day = xr.DataArray(da.from_array(data), dims=("bands", "y", "x"), coords={"bands": list("RGB")},
+                       attrs={"area": area, "orbital_parameters": {"satellite_nominal_longitude": 0.0}})
+    night = xr.DataArray(da.zeros((3, 1, 4)), dims=("bands", "y", "x"), coords={"bands": list("RGB")},
+                         attrs={"area": area})
+    out = comp([day, night]).values[:, 0, :]
+    np.testing.assert_allclose(out[:, 0], [0.8, 0.8, 0.8])  # beyond the view ramp: grey, as bright
+    np.testing.assert_allclose(out[:, 1], [0.775, 0.8, 0.825])  # half way: half the tint
+    np.testing.assert_allclose(out[:, 2], ice)  # seen steeply: kept
+    np.testing.assert_allclose(out[:, 3], sea)  # dark: kept
 
 
 def test_a_day_layer_without_an_orbit_takes_the_grids_satellite_without_a_warning():
