@@ -50,7 +50,7 @@
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
     padding-block: 28px 40px;
-    display: grid; gap: 18px;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px;
   }
   header { display: grid; gap: 4px; }
   .eyebrow { font-family: var(--font-data); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -99,6 +99,8 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; }
   .toggles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--ink-2); }
+  .toggles label:has(select) { max-width: 100%; min-width: 0; }
+  .toggles select { min-width: 0; max-width: calc(100vw - 110px); }
   .toggles input { accent-color: var(--accent); margin: 0; }
 
   .sats { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -163,7 +165,7 @@
   .sub { color: var(--muted); font-size: 12.5px; margin: 0; }
 
   .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; margin: 0; }
-  .rules div { display: grid; gap: 2px; min-width: 0; }
+  .rules div { display: grid; gap: 2px; min-width: 0; align-content: start; }
   .rules dt { font-weight: 600; font-size: 13.5px; }
   .rules dd { margin: 0; color: var(--ink-2); font-size: 13px; }
   .rules code, .src code { font-family: var(--font-data); font-size: 12px; color: var(--ink); background: var(--bg); padding: 0 4px; border-radius: 3px; }
@@ -193,15 +195,15 @@
   <header>
     <div class="eyebrow">Georing Mosaic · the join, per Slot</div>
     <h1>Satellite Set Coverage</h1>
-    <p class="lede">Which Rendering each place in the Mosaic comes from. Each place goes to the view with the finest pixel there, unless that view looks into the sun's glint or through a long slant of sunlit air: so the Seams move hour by hour with the sun. Colour is the satellite; where two blend, the colours mix across the Seam. Worked out with the join's own rules.</p>
+    <p class="lede">Which Rendering each place in the Mosaic comes from. Each place goes to the view with the finest pixel there, unless that view looks into the sun's glint or through a long slant of sunlit air, which over the sea counts for more: so the Seams move hour by hour with the sun. Colour is the satellite; where two blend, the colours mix across the Seam. Worked out with the join's own rules, as they stand on 10 December 2026.</p>
   </header>
 
   <section class="controls" aria-label="Slot and options">
     <div class="slot">
       <label for="date" class="hint">Slot</label>
-      <input type="date" id="date" value="2026-11-24">
-      <input type="range" id="hour" min="0" max="23" step="1" value="12" aria-label="Hour, UTC">
-      <span class="slot-readout" id="slotText">12:00 UTC</span>
+      <input type="date" id="date" value="2026-12-09">
+      <input type="range" id="hour" min="0" max="23" step="1" value="9" aria-label="Hour, UTC">
+      <span class="slot-readout" id="slotText">09:00 UTC</span>
       <button class="play" id="play" type="button">Play</button>
     </div>
     <div class="toggles">
@@ -298,11 +300,11 @@
       <ol class="rank-steps">
         <li><b>Pixel size.</b> A pixel's footprint grows about as 1 / cos of the view angle, so each view ranks as the angle at which a 1 km pixel would be as large: <code>cos(rank) = cos(view angle) / pixel km</code>. GOES, MTG-I1 and Himawari have 1 km colour bands and rank at their view angle; Meteosat-9's 3 km counts as <code>70.5°</code> even straight down. By pixel size alone Meteosat-9 owns only what its neighbours see at more than about 70°: about 63–75°E.</li>
         <li><b>Glint.</b> Looking into the sun's reflection on the sea adds up to <code>90°</code>, about a degree for each level the glint brightens clear sea: full within <code>10°</code> of the mirror image, none past <code>40°</code>.</li>
-        <li><b>Haze.</b> Looking through a long slant of sunlit air adds <code>22°</code> per unit of <code>(1 / cos(view angle) − 1) / sin(sun)</code> past 1, half as much again where the sun, above about 15°, stands behind or ahead of the satellite. Facing a sun more than about 5° up, the index gains another 1.5 times itself: there the sea shows the glint and the land a veil. The Recipe leaves that air as a milky veil, and at twilight as a band of colour. None by night, when the Renderings are infrared.</li>
+        <li><b>Haze.</b> Looking through a long slant of sunlit air adds <code>22°</code> per unit of <code>(1 / cos(view angle) − 1) / sin(sun)</code> past 1, half as much again where the sun, above about 15°, stands behind or ahead of the satellite. Facing a sun more than about 5° up, the index gains another 1.5 times itself: there the sea shows the glint and the land a veil. Over the sea that starts 15° sooner once the sun is above about 15°: a view a little off facing the sun already shows clear water milky, where over land it keeps its detail through the haze. The Recipe leaves that air as a milky veil, and at twilight as a band of colour. None by night, when the Renderings are infrared.</li>
         <li><b>Lowest rank wins.</b> A slanted 1 km view keeps a place while it is clear; once glint or haze lifts it above Meteosat-9's steep view, the coarser but clean view takes over. <span id="rankCross"></span></li>
       </ol>
     </div>
-    <p class="src">Why these numbers: on 20 Slots, a neighbour's clear sea was brighter than Meteosat-9's steep view by a median of 9 levels at a haze index of 1, 33 at 2 and 61 at 4; glint brightened GOES-East's clear sea by 75 levels at 15–20° from the mirror image and 7 past 40°. ADR 0007 records the rule and the options tried; the plan and the notes hold the figures.</p>
+    <p class="src">Why these numbers: on 20 Slots, a neighbour's clear sea was brighter than Meteosat-9's steep view by a median of 9 levels at a haze index of 1, 33 at 2 and 61 at 4; glint brightened GOES-East's clear sea by 75 levels at 15–20° from the mirror image and 7 past 40°. Weighing a view facing the sun more over water took the Bay of Bengal at 09:00 from 43.5% of its dark sea lifted more than 20 levels to 31.3%, with inland Africa unchanged. ADR 0007 records the rule and the options tried; the plan and the notes hold the figures.</p>
   </section>
 
   <section class="panel" aria-labelledby="rules-h">
@@ -310,10 +312,12 @@
     <dl class="rules">
       <div><dt>Rank</dt><dd>Pixel rank plus glint plus haze, in degrees; the lowest owns the pixel. The pixel rank is the view angle at which a 1 km pixel would be as large as the satellite's, <code>cos(rank) = cos(view angle) / pixel km</code>: <code>3</code> for Meteosat-9, <code>1</code> for the rest. The view angle is the larger of the grid's and the spacecraft's actual position.</dd></div>
       <div><dt>Glint penalty</dt><dd><code>90°</code> where the view is within <code>10°</code> of the sun's mirror image, none beyond <code>40°</code> (a smooth step), faded in over the sun's first <code>5°</code> above the horizon: about a degree per level the glint brightens clear sea.</dd></div>
-      <div><dt>Haze penalty</dt><dd>For the sunlit air the view looks through: <code>22°</code> per unit of (1 / cos(view angle) − 1) / sin(sun elevation) past <code>1</code>, the sun taken no lower than <code>5°</code>. The index is <code>1.6×</code> with the sun behind the satellite (phase under <code>30°</code>, ramping from <code>40°</code>) or ahead of it (over <code>90°</code>, from <code>70°</code>), that only with the sun above <code>20°</code>, none below <code>10°</code>, where it was measured. A view facing the sun (phase over <code>130°</code>, from <code>110°</code>) has another <code>1.5×</code> of it added, at any sun above <code>6°</code> (from <code>3°</code>): there clear sea shows the sun's glint and land a bluish veil. No cap; none by night (faded in from <code>−2°</code> to <code>2°</code> of sun).</dd></div>
+      <div><dt>Haze penalty</dt><dd>For the sunlit air the view looks through: <code>22°</code> per unit of (1 / cos(view angle) − 1) / sin(sun elevation) past <code>1</code>, the sun taken no lower than <code>5°</code>. The index is <code>1.6×</code> with the sun behind the satellite (phase under <code>30°</code>, ramping from <code>40°</code>) or ahead of it (over <code>90°</code>, from <code>70°</code>), that only with the sun above <code>20°</code>, none below <code>10°</code>, where it was measured. A view facing the sun (phase over <code>130°</code>, from <code>110°</code>) has another <code>1.5×</code> of it added, at any sun above <code>6°</code> (from <code>3°</code>): there clear sea shows the sun's glint and land a bluish veil. Over water that ramp starts <code>15°</code> lower, from <code>95°</code> to <code>115°</code>, as the sun rises from <code>10°</code> to <code>20°</code>. No cap; none by night (faded in from <code>−2°</code> to <code>2°</code> of sun).</dd></div>
+      <div><dt>Sea and land</dt><dd>The join reads the share of water from the Recipe's land mask (GSHHS, 3 km), averaged to <code>0.1°</code> and blurred by <code>0.5°</code> so the rank does not draw the coast; only the facing ramp uses it. This page uses its own coarser outline (Natural Earth 1:110m, unblurred), so along coasts and on small islands the two may differ.</dd></div>
       <div><dt>By night</dt><dd>No glint and no haze: the finer pixel wins by pixel size alone, so MTG-I1's and Himawari's infrared take all but about 63–75°E from Meteosat-9.</dd></div>
       <div><dt>Seam</dt><dd>A neighbour whose rank is within <code>5°</code> of the lowest feathers in, reaching <code>1°</code> further per degree of penalty it is spared, up to <code>20°</code>. A view with <code>20°</code> of penalty or more keeps <code>20%</code> of its weight. Where both views carry a penalty, the Seam widens by a quarter of the smaller one.</dd></div>
       <div><dt>Limb</dt><dd>Beyond <code>85°</code> a Rendering is left out; its share fades over the last <code>5°</code>. A satellite alone at a pixel keeps its colour.</dd></div>
+      <div><dt>Colour at a Seam</dt><dd>Not the join's but the Recipe's: from level 140 up the tone curves are shared, so bright cloud matches across a Seam. Himawari's draws cloud as white as the others' (CIRA's Himawari is about 4% bluer). Bright ground and cloud seen at <code>68°</code> to <code>80°</code> lose their tint, which turned Antarctic ice cyan on every limb. Meteosat-9's colour comes from a table of what its neighbours show, grey where the table never saw its bands.</dd></div>
       <div><dt>Pixel on the ground</dt><dd>The imager steps by a fixed angle. Seen from slant range <code>d</code> instead of straight down from <code>h</code>, a pixel is <code>d/h</code> as wide across the line of sight and a further <code>1/cos</code> of the view angle along it. The size given is the side of a square of the same area.</dd></div>
     </dl>
     <p class="src">The rules are ported from <code>georing.mosaic</code> (<code>view_angle</code>, <code>seam_rank</code>, <code>glint_penalty</code>, <code>haze_penalty</code>, <code>view_penalty</code>, <code>blend</code>) into <code>docs/coverage/core.js</code>, and <code>tests/test_coverage.py</code> checks that the two agree. Grid positions are satpy's areas. Meteosat-9's actual position is modelled from the 23 positions its Renderings carried from 17 to 29 November: its latitude swings <code>9.7°</code> each side of the equator once a sidereal day, and its longitude <code>0.4°</code> about 45.7°E twice, within 0.05° of every fix. The map is computed at 0.25° in latitude and longitude, equirectangular, where the Mosaic itself is Web Mercator and ends at 85°.</p>
@@ -331,9 +335,9 @@
   const $ = (id) => document.getElementById(id);
 
   const state = {
-    date: "2026-11-24", hour: 12, glint: true, feather: true, lines: true,
+    date: "2026-12-09", hour: 9, glint: true, feather: true, lines: true,
     enabled: SATS.map(() => true),
-    cursor: { lat: 0.0, lon: 70.0 }, // the India Seam (ADR 0005)
+    cursor: { lat: 15.0, lon: 88.0 }, // the Bay of Bengal, sea a view facing the sun gives up sooner
     playing: false,
     mode: "sat", band: "red",
     rule: { ...C.DEFAULT_RULE }, today: true,
@@ -765,6 +769,7 @@
     const gg = last.g, cell = Math.min(gg.H - 1, Math.max(0, Math.floor((90 - lat) / gg.step))) * gg.W
       + Math.min(gg.W - 1, Math.max(0, Math.floor((lon + 180) / gg.step)));
     const water = 1 - gg.land[cell];
+    const surface = water ? "sea" : "land";
     for (let i = 0; i < N; i++) {
       const z = C.viewAngle(lat, lon, last.pos[i]);
       full.push(z);
@@ -780,7 +785,7 @@
     const owner = C.shares(a, p, sh, rk);
     const ownerToday = variant() ? C.shares(a, p, new Float64Array(N)) : owner;
     const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
-    $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · sun ${sunElev.toFixed(0)}°`;
+    $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · ${surface} · sun ${sunElev.toFixed(0)}°`;
     const order = SATS.map((_, i) => i).sort((x, y) => full[x] - full[y]);
     $("readout").innerHTML = order.map((i) => {
       const z = full[i], off = !state.enabled[i], beyond = z > C.MAX_VIEW_ZENITH_DEG;
