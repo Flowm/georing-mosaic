@@ -1179,6 +1179,16 @@ the high-cloud layer can ignore.
   Joined with `join_renderings` itself at zoom 6, 11-28 09:00 matched the
   water-only experiment in the Bay to the level (60.9, 79.6, 92.2 against
   68.2, 85.3, 97.3 before), India's land unchanged.
+  Built by the flow, geo-test (the rule from 2026-12-09 18:00) against geo
+  (the rule as it was) on the sea of 84–95°E, 0–22°N that geo shows dark
+  (luma under 60): the share geo-test lifts by over 20 levels, 2026-12-08
+  and 12-09 against 12-10, 04:00 12.1, 14.2 to 3.2%; 05:00 30.4, 25.4 to
+  14.8%; 06:00 36.1, 35.2 to 24.1%; 07:00 25.7, 23.6 to 16.8%; 08:00 21.0,
+  20.1 to 14.9%; 09:00 28.1, 33.9 to 10.7% (only 3.4% of the sea dark under
+  cloud that day); 10:00 9.9, 14.0 to 0.1%. 12-10 was the clearer day (two
+  thirds of the sea dark at 05:00–08:00, half on 12-09). geo-test's land
+  detail over geo's stayed as it was (+0.7 to +1.0 at 04:00–08:00, −0.3 at
+  10:00 on all three days).
 - Glint cut off at a Seam, 2026-11-19/20: GOES-East's grey glint centred on
   the GOES Seam at 106°W at 21:00, MTG-I1's grey-beige band off Brazil at
   18:00 and Meteosat-9's beige disk south of India at 01:00, each ending in
