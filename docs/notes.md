@@ -1163,6 +1163,27 @@ the high-cloud layer can ignore.
   point. Facing the sun at any height, twilight included, gave Meteosat-9's
   night layer the dusk on 11-17 12:00: its low cloud pale blue and the sea
   mottled.
+- The penalties at a sun of -2 to 8 degrees (2026-12-10). The
+  TwilightCompositor's day weight is 0 at a sun zenith of 86 and over (a sun
+  under 4 degrees): there a Rendering is its night layer alone. The haze
+  penalty is faded in from a sun of -2 to 2 and the glint's from 0 to 5,
+  so in that band they choose between night layers. Faded in with the day
+  weight instead (sun zenith 86 to 82), on the stored Slots: 2.3-14% of the
+  ground in the -2 to 8 band changes owner, nearly all of it from
+  Meteosat-9 to MTG-I1 or Himawari, all but 0.1-2 points at a sun under 4.
+  Joined at zoom 7 (2026-11-17 03:00, 14:00, 11-23 03:00, 11-28 12:00,
+  15:00) where the owner changes, at 2.4 km, as it stands against faded with
+  the day weight:
+  - land, sun -2 to 4: blue - red 17.8-33.9 against 15.4-24.9 levels, a
+    pale blue sheet of Meteosat-9's night layer over Arabia and northern
+    India gone; detail 4.82-8.40 against 4.73-11.22 (lower by 0.1-0.2 on
+    three Slots, higher by 2.8-3.1 on two); MTG-I1's city lights at 1 km,
+    roads included;
+  - sea, sun -2 to 4: 3-12 levels brighter (25.1-70.7 against 28.0-79.1),
+    detail 2.53-3.61 against 3.93-4.31: the slanted night layer, greyer and
+    with cyan specks of low cloud, as by night;
+  - sun 4 to 8: under 0.12 million pixels changed per Slot; sea 0.6-3.9
+    levels brighter, land 0-8 darker.
 - Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
   09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
   of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,

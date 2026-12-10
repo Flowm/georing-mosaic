@@ -456,8 +456,11 @@ reading".
   pictures: on 2026-11-24 04:00 at 25°N, 38–42°E (sun 1–4°) MTG-I1 at 51–55°
   carries 99–217° of haze and Meteosat-9 at 32° 20–24°, so Meteosat-9's 3 km
   takes ground MTG-I1's 1 km infrared would by night, in a strip that follows
-  the terminator. Fading both in from 4° to 8° would end it; whether the
-  twilight band (ADR 0007) comes back is to be judged on stored Slots.
+  the terminator. Faded in with the Recipe's day weight instead (sun 4° to
+  8°), the land there loses Meteosat-9's pale blue sheet of false low cloud
+  and gains MTG-I1's 1 km lights, and the sea shows the slanted night layer,
+  3–12 levels greyer, as it does by night; no twilight band came back on five
+  Slots. The figures are in the notes, under "satpy".
 - **A third view's share jumps at a Seam.** How far a view feathers in
   depends on the penalty of the lowest-ranked view, so where the two best
   views carry different penalties a third view near them reaches a different
