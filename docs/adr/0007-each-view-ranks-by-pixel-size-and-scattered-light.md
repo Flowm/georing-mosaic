@@ -19,7 +19,9 @@ or Himawari looked in at 55–75° (Arabian Sea, India, the Bay of Bengal), a
 white band down 55–70°E in the afternoon, a cyan band over Madagascar at dusk,
 a dark one along East Africa at dawn, and neighbours' glint kept where
 Meteosat-9's steep view was clean. By day 7–10% of 10 to 110°E was more than
-25 levels brighter than in `geo` on ground `geo` showed dark. So:
+25 levels brighter than in `geo` on ground `geo` showed dark. So best-view
+selection, the rules by which the join gives each place to a Rendering
+(GLOSSARY.md), ranks every view of a place:
 
 - **Each view ranks as the view angle at which a 1 km pixel would be as
   large as its own** (`georing.mosaic.seam_rank`): a pixel's footprint grows
@@ -122,28 +124,39 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
 
 ## Consequences
 
-- On 12 Slots (2026-11-17 to 11-28) Meteosat-9 keeps 24–56% of 10 to 110°E,
-  against 61–76% by the steepest view and 13–26% by pixel size alone.
-  Visible detail by day, as the mean luminance gradient, is 0.9–2.3 times
-  the steepest view's by zone, most often 1.1–1.7, against 1.0–2.8 times by
-  pixel size alone; where a neighbour's view is hazy the steep one is kept.
-- The colour difference along Meteosat-9's Seams is 20–34 levels with MTG-I1
-  and 19–36 with Himawari, against 15–29 and 18–36 by the steepest view and
+Joined again from the stored Renderings of 12 Slots (2026-11-17 to 11-28)
+with the rules as they stand on 2026-12-10:
+
+- Meteosat-9 keeps 25–54% of 10 to 110°E, against 61–76% by the steepest
+  view and 13–26% by pixel size alone. Visible detail by day, as the mean
+  luminance gradient, is 0.8–2.3 times the steepest view's by zone, the
+  middle half 1.0–1.4, against 1.0–2.8 (1.4–2.0) by pixel size alone; where
+  a neighbour's view is hazy the steep one is kept. It falls below the
+  steepest view's only over India at 03:00 (75–83°E, 0.83–0.85).
+- The colour difference along Meteosat-9's Seams is 20–33 levels with MTG-I1
+  and 20–34 with Himawari, against 15–29 and 18–36 by the steepest view and
   29–66 and 19–68 by pixel size alone. Most of what remains is the
   difference between a steep and a slanted view at the same place.
 - On dark sea the Mosaic lies more than 20 levels above the darkest
-  Rendering on 5–20% of it by day, against 2–15% by the steepest view and
-  37–85% by pixel size alone. At dawn it is 5–6% against 13–15%: Meteosat-9's
-  own dawn glint goes to a clear neighbour. From 06:00 to 10:00 it is 11–16%
-  against 2–8%: haze up to an index of 1 is let through, about 9 levels on
-  clear sea, for the neighbours' finer pixels.
+  Rendering on 4.5–20% of it by day, against 2–15% by the steepest view and
+  37–85% by pixel size alone. At dawn it is 4.5–5.4% against 13–15%:
+  Meteosat-9's own dawn glint goes to a clear neighbour. From 06:00 to 10:00
+  it is 10–16% against 2–8%: haze up to an index of 1 is let through, about
+  9 levels on clear sea, for the neighbours' finer pixels. At 14:00–15:00 it
+  is 19–20% against 13–15%.
+- Over the Bay of Bengal, on the flow's own Slots of 2026-12-10, 0.1–24% of
+  the dark sea lies more than 20 levels above `geo`'s (04:00 to 10:00),
+  against 10–36% on 12-08 and 12-09, before the facing ramp started lower
+  over water; the land's detail did not change.
 - The glint and haze penalties apply at every Seam. At the Atlantic Seam
   at 12:00 on 2026-11-28 the haze penalty gave GOES-East's clearer view of
   the hazy north-west Atlantic to it; no new line showed.
 - Where Meteosat-9's glint core goes to a neighbour seen at 70–76°, both
   views carry a full penalty and blend at their weight floor: a mottled
   edge around the disk, in place of a flat grey one.
-- A join takes about a quarter longer: the haze penalty is worked out for
-  every satellite that sees a chunk where the sun is up.
-- `docs/coverage/core.js` ranks as the join does (`JOIN_RULE`,
+- Joining a Slot takes about a third longer: 380–430 s on the test stack from
+  2026-11-30, against 288–297 s by pixel size alone (11-25 to 11-28). The
+  haze penalty is worked out for every satellite that sees a chunk where the
+  sun is up.
+- `docs/coverage/core.js` copies best-view selection (`SELECTION_RULE`,
   `viewPenalty`).

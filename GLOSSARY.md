@@ -39,13 +39,24 @@ published.
 _Avoid_: Composite, RGB, disk image
 
 **Mosaic**:
-The Renderings of one Slot joined on one global grid.
+The Renderings of one Slot joined on one global grid by best-view selection.
 _Avoid_: Composite, blend, ring image
 
+**Best-view selection**:
+The rules that decide which Rendering each place of a Mosaic shows. Every
+view of the place (one satellite's look at it) gets a rank: the view angle at
+which a 1 km pixel would be as large as its own, plus penalties for the glint
+and haze it sees. The lowest rank takes the place, and a neighbour ranked
+close to it blends in across the Seam (ADR 0007). Named after
+best-available-pixel compositing, which scores the observations of a place
+over many dates and keeps the best; here the candidates are the satellites
+of one Slot. The join is the flow step that applies it.
+_Avoid_: the join (for the rules), compositing rule, satellite priority
+
 **Seam**:
-The line in a Mosaic where two Renderings meet, placed where both satellites
-see the ground equally finely: where they view it at the same angle, for
-satellites whose pixels are the same size.
+The line in a Mosaic where two Renderings meet: where best-view selection
+ranks the two views equally. For two clear views with pixels of the same
+size, that is where they view the ground at the same angle.
 _Avoid_: Border, overlap, cut line
 
 ### Reference

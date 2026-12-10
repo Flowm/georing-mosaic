@@ -22,7 +22,7 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   (Himawari-9). The set is a setting. Meteosat-9 fills the India seam, where
   the others view the ground at about 80° (ADR 0005), and takes the ground
   where its 3 km pixels are finer than its neighbours' slanted ones, or
-  where they look through haze, glint or twilight: 24–56% of 10 to 110°E
+  where they look through haze, glint or twilight: 25–54% of 10 to 110°E
   (ADR 0007).
 - **Slot:** a full clock hour. A Slot uses each satellite's scan that starts on
   that hour (ADR 0002).

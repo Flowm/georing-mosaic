@@ -1,4 +1,4 @@
-// The join's rules from georing.mosaic, ported for the coverage map.
+// Best-view selection from georing.mosaic, ported for the coverage map.
 // Every constant and formula mirrors src/georing/mosaic.py, and the
 // positions src/georing/satellites.py; tests/test_coverage.py checks both.
 (function (root) {
@@ -71,7 +71,7 @@
     return f.mean + f.cos1 * Math.cos(w) + f.sin1 * Math.sin(w) + f.cos2 * Math.cos(2 * w) + f.sin2 * Math.sin(2 * w);
   }
 
-  // The positions the join works view angles out from: the grid's, and the
+  // The positions the selection works view angles out from: the grid's, and the
   // actual one (satellite_positions). The glint uses the last.
   function positions(sat, when) {
     const grid = [sat.grid[0], sat.grid[1], 0.0];
@@ -134,7 +134,7 @@
   }
 
   // haze_penalty, for one point at view angle `zenith`; `sat` as above.
-  // `water` is the share of water there, 0 to 1 (the join's water_share; the
+  // `water` is the share of water there, 0 to 1 (the selection's water_share; the
   // page passes its own land mask, unblurred).
   function hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
     const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
@@ -173,14 +173,14 @@
     return { across, along: across / c, size: across / Math.sqrt(c), slant: slant / 1000 };
   }
 
-  // Seam rules. The join's is "pixel" at gamma 1 (JOIN_RULE, ADR 0007,
+  // Seam rules. Best-view selection is "pixel" at gamma 1 (SELECTION_RULE, ADR 0007,
   // georing.mosaic.seam_rank); the others are variants tried against it,
-  // which the join does not have. Each gives the rank a view counts at,
+  // which the selection does not have. Each gives the rank a view counts at,
   // glint penalty included. A satellite's `coarse` is its colour pixel in km
   // against the others' 1 km (satellites.Satellite.pixel_km; Meteosat-9: 3).
   //   pixel     the angle at which a pixel 1 / coarse ** gamma as large
   //             would be as large: cos(rank) = cos(angle) / coarse ** gamma
-  //   steepest  the view angle alone (the join from 2026-11-18 to 11-25)
+  //   steepest  the view angle alone (the selection from 2026-11-18 to 11-25)
   //   floor     a coarse view never counts below `floor` degrees:
   //             rank = max(angle + glint, floor)
   //   dayfloor  the floor while the sun is up: full above `sunHigh`
@@ -189,15 +189,15 @@
   //             with `floor` above 0, no lower than the floor by day:
   //             rank = r + day * max(floor - r, 0), r = angle + glint + offset
   const RULES = {
-    pixel: "Pixel size in the rank (the join at γ = 1)",
+    pixel: "Pixel size in the rank (best-view selection at γ = 1)",
     steepest: "Steepest view",
     offset: "Offset, and a floor by day",
     dayfloor: "Floor on the coarse view, by day",
     floor: "Floor on the coarse view",
   };
-  const JOIN_RULE = { rule: "pixel", gamma: 1 };
-  const DEFAULT_RULE = { ...JOIN_RULE, floor: 55, sunLow: 25, sunHigh: 40, offset: 5 };
-  const isJoin = (rule) => rule.rule === JOIN_RULE.rule && rule.gamma === JOIN_RULE.gamma;
+  const SELECTION_RULE = { rule: "pixel", gamma: 1 };
+  const DEFAULT_RULE = { ...SELECTION_RULE, floor: 55, sunLow: 25, sunHigh: 40, offset: 5 };
+  const isSelection = (rule) => rule.rule === SELECTION_RULE.rule && rule.gamma === SELECTION_RULE.gamma;
 
   // `sunUp` is the sine of the sun's elevation at the pixel.
   // seam_rank: the view angle at which a 1 km pixel is as large as this
@@ -232,12 +232,12 @@
   // blend's weights at one pixel. angle, penalty: one per satellite, NaN
   // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG).
   // `ranks`, if given, is each one's rank under a Seam rule (rankOf);
-  // without it, the join's (JOIN_RULE), for SATELLITES in their order.
+  // without it, best-view selection's (SELECTION_RULE), for SATELLITES in their order.
   // Writes each one's share into `share`; returns the index of the
   // lowest rank (which side of the Seam), or -1 where nothing sees it.
   function shares(angle, penalty, share, ranks) {
     const n = angle.length;
-    if (!ranks) ranks = Array.from(angle, (a, i) => rankOf(JOIN_RULE, SATELLITES[i], a, penalty[i], 0));
+    if (!ranks) ranks = Array.from(angle, (a, i) => rankOf(SELECTION_RULE, SATELLITES[i], a, penalty[i], 0));
     let best = Infinity, bestPenalty = 0, owner = -1;
     for (let i = 0; i < n; i++) {
       if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
@@ -265,7 +265,7 @@
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
-    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, JOIN_RULE, DEFAULT_RULE, isJoin, rankOf,
+    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

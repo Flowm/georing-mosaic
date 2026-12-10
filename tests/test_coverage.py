@@ -1,4 +1,4 @@
-"""docs/coverage/core.js copies the join's rules from georing.mosaic; these keep the copy true."""
+"""docs/coverage/core.js copies best-view selection from georing.mosaic; these keep the copy true."""
 
 import json
 import re

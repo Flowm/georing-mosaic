@@ -1088,19 +1088,27 @@ the high-cloud layer can ignore.
   levels, sun over 5°) where the join lies more than 20 levels above that
   darkest Rendering, at 2.4 km; Seams as above.
 
-  | | steepest view | pixel size | penalty |
-  |---|---|---|---|
-  | Meteosat-9's share | 61–76% | 13–26% | 24–56% |
-  | MTG-I1 Seam | 15.2–28.9 | 28.7–65.6 | 20.3–33.7 |
-  | Himawari Seam | 18.2–35.8 | 18.9–67.7 | 19.5–36.4 |
-  | lifted, 03:00 | 13.5–15.3% | 37.3–37.7% | 5.0–5.6% |
-  | lifted, 06:00–10:00 | 2.3–7.6% | 38.2–53.2% | 10.7–16.3% |
-  | lifted, 12:00–13:00 | 5.1–10.5% | 56.7–76.2% | 8.6–11.4% |
-  | lifted, 14:00–15:00 | 12.5–14.9% | 56.7–84.6% | 18.3–19.7% |
+  | | steepest view | pixel size | penalty | 2026-12-10 |
+  |---|---|---|---|---|
+  | Meteosat-9's share | 61–76% | 13–26% | 24–56% | 24.9–54.4% |
+  | MTG-I1 Seam | 15.2–28.9 | 28.7–65.6 | 20.3–33.7 | 20.0–32.7 |
+  | Himawari Seam | 18.2–35.8 | 18.9–67.7 | 19.5–36.4 | 19.7–33.9 |
+  | lifted, 03:00 | 13.5–15.3% | 37.3–37.7% | 5.0–5.6% | 4.5–5.4% |
+  | lifted, 06:00–10:00 | 2.3–7.6% | 38.2–53.2% | 10.7–16.3% | 9.9–16.3% |
+  | lifted, 12:00–13:00 | 5.1–10.5% | 56.7–76.2% | 8.6–11.4% | 8.5–12.2% |
+  | lifted, 14:00–15:00 | 12.5–14.9% | 56.7–84.6% | 18.3–19.7% | 19.4–20.4% |
 
   Detail by day (mean luminance gradient at full resolution) against the
   steepest view, by zone: 0.92–2.30, most often 1.1–1.7; pixel size alone
-  1.0–2.8. Tried and left: glint at 20° (Meteosat-9's glint disk stays),
+  1.0–2.8. The column 2026-12-10 is best-view selection as it stands that
+  day (the Seam widened by a quarter of the smaller penalty, the phase faded
+  in, the facing ramp, and from 15° less over water), joined again from the
+  same Renderings: detail 0.83–2.30 times the steepest view's by zone, the
+  middle half of zones and Slots 1.00–1.43 (pixel size alone 1.00–2.77,
+  1.43–2.00); below 1 only over India at 03:00 (75–83°E, 0.83–0.85, as
+  before it). On the test stack the join step took 288–297 s by pixel size
+  alone (2026-11-25 to 11-28) and 380–430 s with the penalties (11-30 to
+  12-10). Tried and left: glint at 20° (Meteosat-9's glint disk stays),
   glint at 50° from 30° to 45° (a lifted ring of clear sea around it), haze
   without the phase (21% lifted at 13:00 on 11-24 against 12%), haze capped
   at 80° (a twilight band south of Madagascar at 15:00 on 11-28; 22–25%
