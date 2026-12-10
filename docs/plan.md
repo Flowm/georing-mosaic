@@ -87,19 +87,21 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
 - **Comparison scenes:** a tuning set of twenty-one, seventeen on
   2026-11-10 and the low-sun, two limb and Meteosat-9 glint scenes on 15, 16
   and 19 November, which the Recipe is
-  fitted to, and a holdout set of seven at other places, which is only
-  measured: GOES-East's three on 2026-09-14, Meteosat's two on 2026-11-14
-  and Meteosat-9's two on 2026-10-01. Five more holdout scenes, Himawari's
-  three and two of Meteosat's on 2026-09-14, were dropped on 2026-11-18:
-  SLIDER no longer held their references, so Himawari has none now. They are
-  listed in the notes, under "Recipe". The reference is CIRA's GeoColor from
+  fitted to, and a holdout set of two at other places, which is only
+  measured: Meteosat's two on 2026-11-14. Ten more holdout scenes were
+  dropped when SLIDER no longer held their references: Himawari's three and
+  two of Meteosat's on 2026-09-14 on 2026-11-18, GOES-East's three on
+  2026-09-14 and Meteosat-9's two on 2026-10-01 on 2026-12-10. Only MTG-I1
+  has holdout scenes now (see "Open items"). They are listed in the notes,
+  under "Recipe". The reference is CIRA's GeoColor from
   SLIDER, in each satellite's own view at 1 km (3 km for Meteosat-9).
   `georing-compare` renders each scene and writes it beside its reference.
   For Meteosat-9 the reference is a check of the look only: its colour
   follows MTG-I1, not CIRA.
 - **Seam:** a feathered band, written in our own code. satpy's multi-scene
   blend is experimental and a wide weighted average shows high clouds twice.
-  A pixel comes from the satellite whose pixel is finest there: each view
+  By best-view selection (GLOSSARY.md), a pixel comes from the satellite
+  whose pixel is finest there: each view
   ranks as the view angle at which a 1 km pixel would be as large as its
   own, cos(rank) = cos(view angle) / pixel km, plus a penalty for the light
   it sees scattered: glint and haze, below (ADR 0007). For the four
@@ -213,7 +215,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   files exist or the deadline passes, then a render step; then the Mosaic's
   join, encode and publish steps; then one index step. Each step that computes
   runs in a child process of its own (`georing.step`). A step that has not
-  finished after 30 minutes (the slowest takes five) is killed, with whatever
+  finished after 30 minutes (the slowest, the join, takes about seven on
+  16 cores) is killed, with whatever
   it started, and counts as failed; a download after five minutes (the
   slowest takes 80 s), so that a source in trouble holds a Slot's downloads
   no more than five minutes past its deadline. In the EUMETSAT outage of 2026-11-17/18
@@ -446,6 +449,24 @@ reading".
   Slots between 32°S and 32°N. Poleward of 50° it was looked at on the 18:00
   Slot only: the Seams are gone there too, and the Mosaic covers the same
   pixels as at 0.5°.
+- **The penalties where the Renderings show only the night layer.** The
+  Recipe's day layer is gone below a sun of 4° (sun zenith 86°), but the haze
+  penalty fades in from −2° and the glint penalty from 0°. Between them the
+  penalties, the haze at its 5° floor of sun, decide between infrared
+  pictures: on 2026-11-24 04:00 at 25°N, 38–42°E (sun 1–4°) MTG-I1 at 51–55°
+  carries 99–217° of haze and Meteosat-9 at 32° 20–24°, so Meteosat-9's 3 km
+  takes ground MTG-I1's 1 km infrared would by night, in a strip that follows
+  the terminator. Fading both in from 4° to 8° would end it; whether the
+  twilight band (ADR 0007) comes back is to be judged on stored Slots.
+- **A third view's share jumps at a Seam.** How far a view feathers in
+  depends on the penalty of the lowest-ranked view, so where the two best
+  views carry different penalties a third view near them reaches a different
+  distance on either side of their Seam line: 0 to 7.5% of its weight
+  across 0.02° of rank in a constructed case (Meteosat-9 clear, MTG-I1 and
+  Himawari hazy). Where three views overlap (India, Tibet, the Bay of
+  Bengal) that can be a step of a few levels; not yet looked for in a
+  Mosaic. Taking the smaller penalty of the best two would make it
+  continuous.
 - **The catalogue is not checked against the STAC schemas in the tests.** The
   tests follow every link and check the fields we set. On 2026-11-13
   `stac-validator validate --recursive` passed on a catalogue of three Slots

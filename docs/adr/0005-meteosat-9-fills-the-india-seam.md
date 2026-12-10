@@ -2,8 +2,9 @@
 status: accepted
 ---
 
-> The join now ranks every view by its pixel size and the scattered light it
-> sees, not by the steepest view (ADR 0007). The rest of this record stands.
+> Best-view selection now ranks every view by its pixel size and the
+> scattered light it sees, not by the steepest view (ADR 0007). The rest of
+> this record stands.
 
 # Meteosat-9 fills the India seam, in MTG-I1's colour, where it sees most steeply
 

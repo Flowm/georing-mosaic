@@ -1415,6 +1415,11 @@ measured with the four Disks of then unless Meteosat-9 is named:
   the join 2 min 35 s. Its Mosaic is 309 MB. Seen at full resolution, the
   strip Meteosat-9 shows is softer than its neighbours, being 3 km, and
   clouds in its Seams look smeared rather than doubled.
+- With five Disks and best-view selection (ADR 0007), on the test stack
+  (two renders at once, 16 cores): a Slot took 19.0 to 21 minutes, median
+  20, from 2026-12-05 to 12-10 (longer only when a Disk was late), and the
+  join 380 to 430 s, against 288 to 297 s by pixel size alone (2026-11-25 to
+  11-28). The join on 8 cores has not been timed since the penalties.
 - Two renders at once on 16 cores (a Ryzen 9 5950X, all Disks already at
   their sources) built a Slot in 16 min 21 s, against 20 min 18 s for the Slot
   before with one at a time. The four renders took 10 min 35 s together, not

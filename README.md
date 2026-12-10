@@ -47,12 +47,13 @@ here; [GLOSSARY.md](GLOSSARY.md) defines them.
 Each place in a Mosaic comes from the satellite whose pixel is finest there,
 by its view angle and its imager's pixel size, unless that one looks into the
 sun's glint or through a long slant of sunlit air there; where two meet, they
-are blended across a Seam. Meteosat-9 fills the gap around India, where
-Meteosat at 0° and Himawari both view the ground at about 80° from vertical.
-Its imager is 3 km, so by night it takes only about 63 to 75°E, where its
-neighbours' 1 km pixels, seen that slantwise, are larger; by day also what
-they see only through haze or glint. It has no blue or green band, so its day colour is looked up in a
-table of what MTG-I1 and Himawari show of the same ground.
+are blended across a Seam. These rules are called best-view selection
+(ADR 0007). Meteosat-9 fills the gap around India, where Meteosat at 0° and
+Himawari both view the ground at about 80° from vertical. Its imager is 3 km,
+so by night it takes only about 63 to 75°E, where its neighbours' 1 km
+pixels, seen that slantwise, are larger; by day also what they see only
+through haze or glint. It has no blue or green band, so its day colour is
+looked up in a table of what MTG-I1 and Himawari show of the same ground.
 
 [docs/coverage/index.html](docs/coverage/index.html) maps which satellite each
 place comes from, where the Seams lie and how large the observed pixel is, for
