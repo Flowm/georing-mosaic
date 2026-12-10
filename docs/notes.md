@@ -1420,6 +1420,12 @@ measured with the four Disks of then unless Meteosat-9 is named:
   20, from 2026-12-05 to 12-10 (longer only when a Disk was late), and the
   join 380 to 430 s, against 288 to 297 s by pixel size alone (2026-11-25 to
   11-28). The join on 8 cores has not been timed since the penalties.
+  The haze penalty had worked in float64, from numpy scalars of the
+  satellite's position: kept in float32 (2026-12-10) it takes 0.10 s and
+  386 MB per 2048 px chunk and satellite against 0.21 s and 570 MB, and a
+  whole join of 2026-11-28 09:00 at zoom 7 on 16 threads 70 s against 82 s.
+  Of its 1.07 billion pixels 350 moved, by one level; 27 more, all
+  transparent, differ only in their colour bytes.
 - Two renders at once on 16 cores (a Ryzen 9 5950X, all Disks already at
   their sources) built a Slot in 16 min 21 s, against 20 min 18 s for the Slot
   before with one at a time. The four renders took 10 min 35 s together, not

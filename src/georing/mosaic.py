@@ -19,7 +19,7 @@ TILE = 512
 # count on it (ADR 0001).
 ZOOM = 8
 # Half-width of the Seam: two satellites are feathered into each other where
-# their ranks (seam_rank, with the glint penalty) differ by less than this.
+# their ranks (seam_rank, with the view penalty) differ by less than this.
 # Chosen on real Slots; see the plan.
 SEAM_WIDTH_DEG = 5.0
 # Beyond this view angle a Rendering is smeared along the limb and is left out.
@@ -38,8 +38,9 @@ GLINT_PENALTY_DEG = 90.0
 GLINT_ANGLE_DEG = (10.0, 40.0)
 # Where glint moved the Seam it lies in the glint, and a 5-degree feather drew
 # an edge across it. There a neighbour without glint feathers into the glinting
-# view over this many more degrees per degree of penalty, and a view at the
-# full penalty keeps this much of its weight: the glint fades out instead.
+# view over this many more degrees per degree of penalty, and a view with
+# PENALTY_FEATHER_CAP_DEG of penalty or more keeps this much of its weight:
+# the glint fades out instead.
 GLINT_FEATHER = 1.0
 GLINT_WEIGHT = 0.2
 # Where a satellite looks through a long slant of sunlit air, its view counts
@@ -213,7 +214,9 @@ def haze_penalty(
         return np.zeros(np.broadcast_shapes(sun_up.shape, zenith.shape), dtype=np.float32)
     sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)
     k = 1 + sat_height / EARTH_RADIUS
-    view = (k * np.cos(sat_r) * np.cos(sat_l) - up[0], k * np.cos(sat_r) * np.sin(sat_l) - up[1], k * np.sin(sat_r) - up[2])
+    # Python floats, as in glint_penalty: numpy scalars would make the arrays float64.
+    sat = (float(k * np.cos(sat_r) * np.cos(sat_l)), float(k * np.cos(sat_r) * np.sin(sat_l)), float(k * np.sin(sat_r)))
+    view = (sat[0] - up[0], sat[1] - up[1], sat[2] - up[2])
     norm = np.sqrt(view[0] ** 2 + view[1] ** 2 + view[2] ** 2)
     phase = np.degrees(np.arccos(np.clip((view[0] * sx + view[1] * sy + view[2] * sz) / norm, -1.0, 1.0)))
     def ramp(edge):  # 0 at edge[0], 1 at edge[1]
@@ -409,12 +412,12 @@ def join_renderings(
         window = Window(col, row, CHUNK, CHUNK)
         lat, lon = lat_all[row : row + CHUNK], lon_all[col : col + CHUNK]
         zeniths = {p: view_angle(lat, lon, orbits[p]) for p in renders}
-        ranks = {p: seam_rank(zeniths[p], PIXEL_KM.get(p, 1.0)) for p in renders}
         layers = []
         best = np.full((CHUNK, CHUNK), np.inf, dtype=np.float32)
         seen = [p for p in renders if zeniths[p].min() < MAX_VIEW_ZENITH_DEG]
         if not seen:
             return window, None
+        ranks = {p: seam_rank(zeniths[p], PIXEL_KM.get(p, 1.0)) for p in seen}
         if len(seen) == 1:
             penalties = {seen[0]: np.float32(0.0)}
         else:

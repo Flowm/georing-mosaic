@@ -281,6 +281,32 @@ def test_each_pixel_comes_from_the_satellite_whose_pixel_is_finest_there(tmp_pat
         assert pixel(src, 72.0) == [100, 0, 0, 255]
 
 
+def test_by_day_the_join_reads_the_sea_from_the_land_mask(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from georing.mosaic import join_renderings
+
+    renders = {
+        "meteosat-0": write_render(tmp_path / "zero.tif", 0.0, 200),
+        "meteosat-iodc": write_render(tmp_path / "iodc.tif", 45.5, 100),
+    }
+    # At 05:00 on the equinox MTG-I1 sees 32 E facing a sun 15 degrees up in
+    # the east: short of the facing ramp over land, within it over the sea,
+    # where Meteosat-9's steep view takes most of the place.
+    red = {}
+    for name, value in (("land", 100), ("sea", 0)):
+        mask = str(tmp_path / f"{name}.tif")
+        with rasterio.open(mask, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
+                           crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+            dst.write(np.full((1, 180, 360), value, dtype=np.uint8))
+        joined = str(tmp_path / f"joined-{name}.tif")
+        join_renderings(renders, joined, slot="2026-03-20T05:00:00+00:00", threads=2, zoom=3, land_mask=mask)
+        with rasterio.open(joined) as src:
+            red[name] = pixel(src, 32.0)[0]
+    assert red["land"] == 200 and red["sea"] <= 130
+
+
 def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):
     import rasterio
 
