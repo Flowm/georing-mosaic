@@ -1166,8 +1166,8 @@ the high-cloud layer can ignore.
 - The penalties at a sun of -2 to 8 degrees (2026-12-10). The
   TwilightCompositor's day weight is 0 at a sun zenith of 86 and over (a sun
   under 4 degrees): there a Rendering is its night layer alone. The haze
-  penalty is faded in from a sun of -2 to 2 and the glint's from 0 to 5,
-  so in that band they choose between night layers. Faded in with the day
+  penalty was faded in from a sun of -2 to 2 and the glint's from 0 to 5
+  (until 2026-12-13), so in that band they chose between night layers. Faded in with the day
   weight instead (sun zenith 86 to 82), on the stored Slots: 2.3-14% of the
   ground in the -2 to 8 band changes owner, nearly all of it from
   Meteosat-9 to MTG-I1 or Himawari, all but 0.1-2 points at a sun under 4.
@@ -1184,6 +1184,9 @@ the high-cloud layer can ignore.
     with cyan specks of low cloud, as by night;
   - sun 4 to 8: under 0.12 million pixels changed per Slot; sea 0.6-3.9
     levels brighter, land 0-8 darker.
+  Adopted on 2026-12-13: `join_renderings` with `day_weight` gives the same
+  Mosaic of 11-28 12:00 at zoom 7 but for 91 of 1.07 billion pixels, by 1
+  level.
 - Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
   09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
   of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,

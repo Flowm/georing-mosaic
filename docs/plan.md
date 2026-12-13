@@ -120,7 +120,7 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
 - **Glint at a Seam:** where a satellite looks into the sun's reflection on
   the sea, its view counts as up to 90° more slanted when the Seam is drawn:
   90° within a glint angle of 10°, fading on a smooth step to none at 40°,
-  and only with the sun up: about a degree per level the glint brightens
+  faded in with the Recipe's day layer (as the haze, below): about a degree per level the glint brightens
   clear sea, so that it weighs against the haze penalty (ADR 0007). From
   2026-11-20 to 11-29 it was 20° within 30°, none at 45°. Each satellite sees its glint in another place, and halfway
   between two of them one often does: GOES-East's at the GOES Seam at
@@ -145,11 +145,21 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   with another 1.5 times its value added where the view faces the sun
   (phase over 110–130°) once it is 3–6° up, over water from 15° less once
   the sun is above 10–20° (the Recipe's land mask, blurred by 0.5°), faded
-  in as the sun rises from −2° to 2°. Over sea such a view shows the sun's
+  in with the Recipe's day layer, from a sun of 4° to 8° (sun zenith 86° to
+  82°, `PENALTY_SUN_ZENITH_DEG`, the TwilightCompositor's limits). Over sea such a view shows the sun's
   light off the water as a veil, over land only haze it keeps its detail
   through (2026-12-09, the Bay of Bengal at 09:00). The Recipe leaves the light the air scatters into such a
-  view as a milky veil, and at twilight as a band of colour; by night the
-  Rendering is infrared and the penalty is none. A cap of 80° let both views
+  view as a milky veil, and at twilight as a band of colour; below a sun of
+  4° the Rendering is its infrared night layer and the penalty is none. Until
+  2026-12-13 the haze penalty faded in from a sun of −2° to 2° and the glint's
+  from 0° to 5°, so they chose between night layers: on 2026-11-24 04:00 at
+  25°N, 38–42°E (sun 1–4°) MTG-I1 at 51–55° carried 99–217° of haze and
+  Meteosat-9 at 32° 20–24°, and Meteosat-9's 3 km took ground, with a pale
+  blue sheet of false low cloud, in a strip along the terminator. With the
+  day layer, 2.3–14% of the ground under a sun of −2° to 8° changes owner
+  on five Slots, the land there gains MTG-I1's 1 km lights and the sea
+  shows the slanted night layer, 3–12 levels greyer, as by night; no
+  twilight band came back (the notes, under "satpy"). A cap of 80° let both views
   saturate near the terminator, and the slanted one won back a band (south
   of Madagascar at 15:00 on 2026-11-28). Without it, two hazy views rank
   steeply against each other, so where both carry a penalty the Seam widens
@@ -449,18 +459,6 @@ reading".
   Slots between 32°S and 32°N. Poleward of 50° it was looked at on the 18:00
   Slot only: the Seams are gone there too, and the Mosaic covers the same
   pixels as at 0.5°.
-- **The penalties where the Renderings show only the night layer.** The
-  Recipe's day layer is gone below a sun of 4° (sun zenith 86°), but the haze
-  penalty fades in from −2° and the glint penalty from 0°. Between them the
-  penalties, the haze at its 5° floor of sun, decide between infrared
-  pictures: on 2026-11-24 04:00 at 25°N, 38–42°E (sun 1–4°) MTG-I1 at 51–55°
-  carries 99–217° of haze and Meteosat-9 at 32° 20–24°, so Meteosat-9's 3 km
-  takes ground MTG-I1's 1 km infrared would by night, in a strip that follows
-  the terminator. Faded in with the Recipe's day weight instead (sun 4° to
-  8°), the land there loses Meteosat-9's pale blue sheet of false low cloud
-  and gains MTG-I1's 1 km lights, and the sea shows the slanted night layer,
-  3–12 levels greyer, as it does by night; no twilight band came back on five
-  Slots. The figures are in the notes, under "satpy".
 - **A third view's share jumps at a Seam.** How far a view feathers in
   depends on the penalty of the lowest-ranked view, so where the two best
   views carry different penalties a third view near them reaches a different

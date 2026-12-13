@@ -52,14 +52,13 @@ GLINT_WEIGHT = 0.2
 # from the ground, ramps it in from the first of HAZE_HOT_SPOT_DEG and of
 # HAZE_FORWARD_DEG to full at the second. Past HAZE_START
 # the view counts HAZE_DEG_PER_UNIT degrees more slanted per unit of the index,
-# with no cap, faded in as the sun rises over HAZE_SUN_DEG: by night
-# the Rendering is infrared and the air does not show. Fitted on clear sea,
+# with no cap, faded in with the Recipe's day layer (day_weight): in its
+# night layer alone a Rendering is infrared and the air does not show. Fitted on clear sea,
 # where a neighbour's Rendering is brighter than Meteosat-9's steep view by
 # about 22 levels per unit of the index past 0.6; see the notes.
 HAZE_START = 1.0
 HAZE_DEG_PER_UNIT = 22.0
 HAZE_SUN_FLOOR_DEG = 5.0
-HAZE_SUN_DEG = (-2.0, 2.0)
 HAZE_PHASE = 0.6
 # The phase term only where the sun stands as high as where it was measured
 # (over 15 degrees): none below the first, full above the second. Under a
@@ -136,6 +135,22 @@ def sun_direction(when: datetime) -> np.ndarray:
     return np.array([np.cos(dec) * np.cos(lon), np.cos(dec) * np.sin(lon), np.sin(dec)])
 
 
+# The penalties weigh what the Recipe's day layer shows, glint and the air's
+# veil, and go with it: from none where a Rendering is its night layer alone
+# to full where it is all day layer, as the TwilightCompositor blends the two
+# (lim_high and lim_low in composites/visir.yaml, sun zeniths, linear in their
+# cosine). With the haze from a sun of -2 degrees and the glint from 0 they
+# had chosen between night layers, and gave the strip along the terminator
+# to Meteosat-9's 3 km, its false low cloud over land included (the notes).
+PENALTY_SUN_ZENITH_DEG = (86.0, 82.0)
+
+
+def day_weight(sun_up: np.ndarray) -> np.ndarray:
+    """Return the Recipe's day layer's share, 0 to 1, from the sine of the sun's elevation (``PENALTY_SUN_ZENITH_DEG``)."""
+    night, day = (float(np.cos(np.radians(z))) for z in PENALTY_SUN_ZENITH_DEG)
+    return np.clip((sun_up - night) / (day - night), 0.0, 1.0)
+
+
 def glint_penalty(
     lat: np.ndarray, lon: np.ndarray, sun: np.ndarray, sat_lon: float, sat_height: float, sat_lat: float = 0.0
 ) -> np.ndarray:
@@ -146,8 +161,8 @@ def glint_penalty(
     mirror image in level ground. The penalty is ``GLINT_PENALTY_DEG``
     within the first of ``GLINT_ANGLE_DEG``, none beyond the second (on a
     smooth step), and
-    fades in as the sun rises the first 5 degrees: with the sun below the
-    horizon there is no glint.
+    fades in with the Recipe's day layer (`day_weight`): where a Rendering
+    is its night layer alone, there is no glint to see.
     """
     lat_r = np.radians(lat, dtype=np.float32)[:, None]
     lon_r = np.radians(lon, dtype=np.float32)[None, :]
@@ -163,14 +178,14 @@ def glint_penalty(
     # The sun's mirror image, 2 (sun . up) up - sun, dotted with the unit view
     # from the ground to the satellite, (sat - up) / |sat - up|; up . up = 1.
     sun_up = up_dot(sun)
-    if (sun_up <= 0).all():
+    day = day_weight(sun_up)
+    if not day.any():
         return np.zeros(sun_up.shape, dtype=np.float32)
     sat_up = up_dot(sat)
     cos_glint = (2 * sun_up * sat_up - sun_up - float(sun @ sat)) / np.sqrt(float(sat @ sat) + 1 - 2 * sat_up)
     glint = np.degrees(np.arccos(np.clip(cos_glint, -1.0, 1.0)))
     near = np.clip((GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0]), 0.0, 1.0)
     near = near * near * (3.0 - 2.0 * near)
-    day = np.clip(sun_up / np.sin(np.radians(5.0)), 0.0, 1.0)
     return (GLINT_PENALTY_DEG * near * day).astype(np.float32)
 
 
@@ -209,7 +224,7 @@ def haze_penalty(
     sx, sy, sz = (float(c) for c in sun)
     sun_up = up[0] * sx + up[1] * sy + up[2] * sz
     elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
-    day = np.clip((elevation - HAZE_SUN_DEG[0]) / (HAZE_SUN_DEG[1] - HAZE_SUN_DEG[0]), 0.0, 1.0)
+    day = day_weight(sun_up)
     if not day.any():
         return np.zeros(np.broadcast_shapes(sun_up.shape, zenith.shape), dtype=np.float32)
     sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)

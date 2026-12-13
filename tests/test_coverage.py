@@ -31,7 +31,7 @@ SOURCE = CORE.read_text()
         "HAZE_START",
         "HAZE_DEG_PER_UNIT",
         "HAZE_SUN_FLOOR_DEG",
-        "HAZE_SUN_DEG",
+        "PENALTY_SUN_ZENITH_DEG",
         "HAZE_PHASE",
         "HAZE_PHASE_SUN_DEG",
         "HAZE_HOT_SPOT_DEG",

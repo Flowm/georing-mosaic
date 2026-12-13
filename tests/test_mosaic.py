@@ -156,6 +156,30 @@ def test_a_slanted_view_under_a_low_sun_counts_as_hazy_and_none_by_night():
     assert haze_penalty(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
 
 
+def test_the_penalties_go_with_the_recipes_day_layer():
+    from datetime import datetime
+    from importlib.resources import files
+
+    import yaml
+
+    from georing.mosaic import PENALTY_SUN_ZENITH_DEG, day_weight
+
+    # The TwilightCompositor's blend: night layer alone from a sun zenith of lim_high.
+    recipe = yaml.safe_load((files("georing") / "satpy" / "composites" / "visir.yaml").read_text().replace(
+        "!!python/name:", ""))["composites"]["georing"]
+    assert PENALTY_SUN_ZENITH_DEG == (recipe["lim_high"], recipe["lim_low"])
+    sun_up = np.sin(np.radians([3.9, 6.0, 8.1]))
+    assert day_weight(sun_up).tolist()[::2] == [0.0, 1.0] and 0.0 < day_weight(sun_up)[1] < 1.0
+
+    sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 1.9 E
+    # Along the equator the sun stands 91.9 - lon degrees up: 3 at 89 E, 6 at 86 E, 12 at 80 E.
+    lat, lon = np.array([0.0]), np.array([89.0, 86.0, 80.0])
+    zenith = view_zenith(lat, lon, 45.5, HEIGHT)
+    haze = haze_penalty(lat, lon, zenith, sun, 45.5, HEIGHT)[0]
+    assert haze[0] == 0.0 and 0.0 < haze[1] and 0.0 < haze[2]
+    assert glint_penalty(lat, lon[:1], sun, 45.5, HEIGHT)[0, 0] == 0.0
+
+
 def test_a_view_facing_a_high_sun_counts_as_hazier_over_water():
     from datetime import datetime
 

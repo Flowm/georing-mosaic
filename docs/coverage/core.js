@@ -14,7 +14,6 @@
   const HAZE_START = 1.0;
   const HAZE_DEG_PER_UNIT = 22.0;
   const HAZE_SUN_FLOOR_DEG = 5.0;
-  const HAZE_SUN_DEG = [-2.0, 2.0];
   const HAZE_PHASE = 0.6;
   const HAZE_PHASE_SUN_DEG = [10.0, 20.0];
   const HAZE_HOT_SPOT_DEG = [40.0, 30.0];
@@ -23,6 +22,9 @@
   const HAZE_FACING_DEG = [110.0, 130.0];
   const HAZE_FACING_SUN_DEG = [3.0, 6.0];
   const HAZE_FACING_WATER_DEG = 15.0;
+  // The penalties go with the Recipe's day layer: none where a Rendering is
+  // its night layer alone (sun zenith 86), full where it is all day (82).
+  const PENALTY_SUN_ZENITH_DEG = [86.0, 82.0];
   const PENALTY_FEATHER_CAP_DEG = 20.0;
   const PENALTY_SHARED_FEATHER = 0.25;
   const RAD = Math.PI / 180;
@@ -117,6 +119,12 @@
     return [k * Math.cos(r) * Math.cos(l), k * Math.cos(r) * Math.sin(l), k * Math.sin(r)];
   }
 
+  // day_weight: the Recipe's day layer's share, from the sine of the sun's elevation.
+  function dayWeight(sunUp) {
+    const night = Math.cos(PENALTY_SUN_ZENITH_DEG[0] * RAD), day = Math.cos(PENALTY_SUN_ZENITH_DEG[1] * RAD);
+    return Math.min(1, Math.max(0, (sunUp - night) / (day - night)));
+  }
+
   // glint_penalty, for one point; `sat` is satVector of the last position.
   function glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) {
     const upDot = (v) => cosLat * (v[0] * cosLon + v[1] * sinLon) + v[2] * sinLat;
@@ -129,8 +137,7 @@
     const glint = Math.acos(Math.min(1, Math.max(-1, cosGlint))) / RAD;
     let near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
     near = near * near * (3 - 2 * near);
-    const day = Math.min(1, Math.max(0, sunUp / Math.sin(5 * RAD)));
-    return GLINT_PENALTY_DEG * near * day;
+    return GLINT_PENALTY_DEG * near * dayWeight(sunUp);
   }
 
   // haze_penalty, for one point at view angle `zenith`; `sat` as above.
@@ -140,7 +147,7 @@
     const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
     const sunUp = up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2];
     const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
-    const day = Math.min(1, Math.max(0, (elevation - HAZE_SUN_DEG[0]) / (HAZE_SUN_DEG[1] - HAZE_SUN_DEG[0])));
+    const day = dayWeight(sunUp);
     if (!(day > 0)) return 0;
     const v = [sat[0] - up[0], sat[1] - up[1], sat[2] - up[2]];
     const norm = Math.hypot(v[0], v[1], v[2]);
@@ -264,8 +271,8 @@
   const api = {
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
-    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_SUN_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
-    PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
+    HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
+    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, dayWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

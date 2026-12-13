@@ -46,8 +46,8 @@ selection, the rules by which the join gives each place to a Rendering
     (phase over 110–130°) and the sun is above 3–6°, at any height of it,
     and over water from 15° less as the sun rises from 10° to 20° (the
     Recipe's land mask, its share of water at 0.1° blurred by 0.5°);
-    all faded in as the sun rises from −2° to 2°: by night the Rendering is
-    infrared. On clear sea a neighbour's Rendering was brighter than
+    all faded in with the Recipe's day layer, from a sun of 4° to 8°
+    (`day_weight`): below 4° the Rendering is its infrared night layer. On clear sea a neighbour's Rendering was brighter than
     Meteosat-9's steep view by a median of 9 levels where the index was
     0.9–1.2, 17 at 1.2–1.6, 33 at 1.6–2.2, 44 at 2.2–3 and 61 at 3–5 (20
     Slots, 2026-06-21 to 11-24); at phases under 35° or over 70° by 20–30
@@ -118,6 +118,13 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
 - **Haze by air mass alone, without the phase**: the hot spot stayed, MTG-I1
   with the afternoon sun behind it, 21% of the dark sea of 10 to 110°E lifted
   more than 20 levels at 13:00 on 2026-11-24 against 12% with it.
+- **The penalties from a sun of −2° (haze) and 0° (glint)** (until
+  2026-12-13): below a sun of 4° the Renderings show only their night layer,
+  so the penalties chose between infrared pictures, and Meteosat-9's 3 km took
+  a strip along the terminator from MTG-I1's 1 km, with a pale blue sheet of
+  false low cloud over Arabia and northern India (blue − red 17.8–33.9 levels
+  on land under a sun of −2° to 4°, against 15.4–24.9 with the day layer, on
+  five Slots at zoom 7).
 - **An offset of 5° and a floor of 55° by day on Meteosat-9's rank**:
   simpler, but a rule for one satellite; the slanted views it handed over
   were not judged by what they saw.
