@@ -1186,7 +1186,24 @@ the high-cloud layer can ignore.
     levels brighter, land 0-8 darker.
   Adopted on 2026-12-13: `join_renderings` with `day_weight` gives the same
   Mosaic of 11-28 12:00 at zoom 7 but for 91 of 1.07 billion pixels, by 1
-  level.
+  level. Replaced the next day (below).
+- The twilight Seam (2026-12-14). Faded in with the day weight, the haze
+  penalties of two slanted views fall from 150–460 to nothing across a sun
+  of 8 to 4 degrees, so their ranks cross in the day layer's ramp: on
+  2026-11-28 12:00 at 33S, Meteosat-9 against Himawari at 95-96E, a sun of
+  4.5-5. On the test stack on 12-13 12:00 the 5-degree feather there drew a
+  brown line with a red fringe along the dusk at 96-105E, 26-46S. Joined at
+  zoom 7 (11-23 03:00, 11-17 14:00, 11-28 12:00 and 15:00), land by sun
+  band, blue - red, the penalties from -2 (A), with the day weight (B), and
+  the joins by day and by night mixed from a sun of 2 to 4 (D):
+  - sun -2 to 2: A 16.8-25.1, B and D 16.2-23.3;
+  - sun 2 to 4: A 13.4-23.0, B 10.9-20.2, D 12.1-21.7;
+  - sun 4 to 8: D equal to A within 0.1, B within 1.
+  D drew no line at the dusk Seam, nor the straight Seam A and B drew across
+  the night side at 42-66E, 50-18S on 11-28 15:00. Mixed over the day
+  layer's ramp (sun 4 to 8), the join by night gave Himawari's slanted view
+  the ramp and its twilight colour lay across it, a brown band over 90-100E
+  on 11-28 12:00. A zoom-7 join takes 63-109 s, as before.
 - Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
   09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
   of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,

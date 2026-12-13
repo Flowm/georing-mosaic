@@ -22,9 +22,10 @@
   const HAZE_FACING_DEG = [110.0, 130.0];
   const HAZE_FACING_SUN_DEG = [3.0, 6.0];
   const HAZE_FACING_WATER_DEG = 15.0;
-  // The penalties go with the Recipe's day layer: none where a Rendering is
-  // its night layer alone (sun zenith 86), full where it is all day (82).
-  const PENALTY_SUN_ZENITH_DEG = [86.0, 82.0];
+  // The selection by day (with the penalties) and by night (without) are
+  // mixed from none of the day's at the first sun zenith to all at the
+  // second, where the Recipe's day layer comes in.
+  const PENALTY_SUN_ZENITH_DEG = [88.0, 86.0];
   const PENALTY_FEATHER_CAP_DEG = 20.0;
   const PENALTY_SHARED_FEATHER = 0.25;
   const RAD = Math.PI / 180;
@@ -119,8 +120,8 @@
     return [k * Math.cos(r) * Math.cos(l), k * Math.cos(r) * Math.sin(l), k * Math.sin(r)];
   }
 
-  // day_weight: the Recipe's day layer's share, from the sine of the sun's elevation.
-  function dayWeight(sunUp) {
+  // penalty_weight: the selection by day's share, from the sine of the sun's elevation.
+  function penaltyWeight(sunUp) {
     const night = Math.cos(PENALTY_SUN_ZENITH_DEG[0] * RAD), day = Math.cos(PENALTY_SUN_ZENITH_DEG[1] * RAD);
     return Math.min(1, Math.max(0, (sunUp - night) / (day - night)));
   }
@@ -129,7 +130,6 @@
   function glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) {
     const upDot = (v) => cosLat * (v[0] * cosLon + v[1] * sinLon) + v[2] * sinLat;
     const sunUp = upDot(sun);
-    if (sunUp <= 0) return 0;
     const satUp = upDot(sat);
     const sunSat = sun[0] * sat[0] + sun[1] * sat[1] + sun[2] * sat[2];
     const satSat = sat[0] * sat[0] + sat[1] * sat[1] + sat[2] * sat[2];
@@ -137,7 +137,7 @@
     const glint = Math.acos(Math.min(1, Math.max(-1, cosGlint))) / RAD;
     let near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
     near = near * near * (3 - 2 * near);
-    return GLINT_PENALTY_DEG * near * dayWeight(sunUp);
+    return GLINT_PENALTY_DEG * near;
   }
 
   // haze_penalty, for one point at view angle `zenith`; `sat` as above.
@@ -147,8 +147,6 @@
     const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
     const sunUp = up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2];
     const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
-    const day = dayWeight(sunUp);
-    if (!(day > 0)) return 0;
     const v = [sat[0] - up[0], sat[1] - up[1], sat[2] - up[2]];
     const norm = Math.hypot(v[0], v[1], v[2]);
     const phase = Math.acos(Math.min(1, Math.max(-1, (v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]) / norm))) / RAD;
@@ -159,7 +157,7 @@
     const shift = HAZE_FACING_WATER_DEG * high * water;
     const facing = Math.min(1, Math.max(0, (phase - HAZE_FACING_DEG[0] + shift) / (HAZE_FACING_DEG[1] - HAZE_FACING_DEG[0]))) * risen;
     const index = slant / Math.sin(Math.max(elevation, HAZE_SUN_FLOOR_DEG) * RAD) * (1 + HAZE_PHASE * high * (ramp(HAZE_HOT_SPOT_DEG) + ramp(HAZE_FORWARD_DEG)) + HAZE_FACING * facing);
-    return day * HAZE_DEG_PER_UNIT * Math.max(index - HAZE_START, 0);
+    return HAZE_DEG_PER_UNIT * Math.max(index - HAZE_START, 0);
   }
 
   // view_penalty: glint and haze together.
@@ -236,15 +234,30 @@
     return base + day * Math.max(rule.floor - base, 0);
   }
 
-  // blend's weights at one pixel. angle, penalty: one per satellite, NaN
+  // blend's weights at one pixel, by day (with `penalty`) and by night
+  // (without), mixed as the join mixes them: `weight` is the day's share
+  // (penaltyWeight; 1 if not given). angle, penalty: one per satellite, NaN
   // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG).
-  // `ranks`, if given, is each one's rank under a Seam rule (rankOf);
-  // without it, best-view selection's (SELECTION_RULE), for SATELLITES in their order.
-  // Writes each one's share into `share`; returns the index of the
-  // lowest rank (which side of the Seam), or -1 where nothing sees it.
-  function shares(angle, penalty, share, ranks) {
+  // `ranks`, if given, is each one's rank by day under a Seam rule (rankOf),
+  // and `nightRanks` without the penalty; without them, best-view
+  // selection's (SELECTION_RULE), for SATELLITES in their order. Writes each
+  // one's share into `share`; returns the index of the lowest rank (which
+  // side of the Seam) in the selection with the larger share, or -1 where
+  // nothing sees it.
+  const dayShare = new Float64Array(16), nightShare = new Float64Array(16), noPenalty = new Float64Array(16);
+  function shares(angle, penalty, share, ranks, weight = 1, nightRanks) {
     const n = angle.length;
     if (!ranks) ranks = Array.from(angle, (a, i) => rankOf(SELECTION_RULE, SATELLITES[i], a, penalty[i], 0));
+    if (!(weight < 1)) return selection(angle, penalty, share, ranks);
+    if (!nightRanks) nightRanks = Array.from(angle, (a, i) => rankOf(SELECTION_RULE, SATELLITES[i], a, 0, 0));
+    const night = selection(angle, noPenalty, nightShare, nightRanks);
+    const day = weight > 0 ? selection(angle, penalty, dayShare, ranks) : -1;
+    for (let i = 0; i < n; i++) share[i] = weight * (weight > 0 ? dayShare[i] : 0) + (1 - weight) * nightShare[i];
+    return weight >= 0.5 ? day : night;
+  }
+
+  function selection(angle, penalty, share, ranks) {
+    const n = angle.length;
     let best = Infinity, bestPenalty = 0, owner = -1;
     for (let i = 0; i < n; i++) {
       if (!(angle[i] <= MAX_VIEW_ZENITH_DEG)) continue;
@@ -272,7 +285,7 @@
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
-    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, dayWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
+    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, penaltyWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

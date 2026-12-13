@@ -126,23 +126,23 @@ def test_the_sun_stands_over_the_tropic_of_capricorn_in_december():
     assert np.degrees(np.arctan2(sun[1], sun[0])) == pytest.approx(0.0, abs=1.0)  # noon at Greenwich
 
 
-def test_the_glint_penalty_is_full_at_the_suns_reflection_and_none_far_from_it_or_at_night():
+def test_the_glint_penalty_is_full_at_the_suns_reflection_and_none_far_from_it():
     from datetime import datetime
 
     sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 0 E
-    lat, lon = np.array([0.0]), np.array([0.0, 60.0, 180.0])
-    # Seen from overhead: the reflection; from 60 E: far off it; at 180 E it is night.
+    lat, lon = np.array([0.0]), np.array([0.0, 60.0])
+    # Seen from overhead: the reflection; from 60 E: far off it.
     penalty = glint_penalty(lat, lon, sun, 0.0, HEIGHT)[0]
     assert penalty[0] == pytest.approx(GLINT_PENALTY_DEG)
-    assert penalty[1] == 0.0 and penalty[2] == 0.0
+    assert penalty[1] == 0.0
 
 
-def test_a_slanted_view_under_a_low_sun_counts_as_hazy_and_none_by_night():
+def test_a_slanted_view_under_a_low_sun_counts_as_hazy():
     from datetime import datetime
 
     sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 0 E
     lat = np.array([0.0])
-    lon = np.array([0.0, 40.0, 50.0, 55.0, 120.0])
+    lon = np.array([0.0, 40.0, 50.0, 55.0])
     zenith = view_zenith(lat, lon, 0.0, HEIGHT)
     haze = haze_penalty(lat, lon, zenith, sun, 0.0, HEIGHT)[0]
     # Straight down under the sun: no haze. 40 E: a 46 degree view, the sun at 50: none.
@@ -150,34 +150,35 @@ def test_a_slanted_view_under_a_low_sun_counts_as_hazy_and_none_by_night():
     # 50 E and 55 E: views of 57 and 63 degrees as the sun sinks to 40 and 35, the
     # sun behind the satellite: hazy, and hazier further out.
     assert 10.0 < haze[2] < haze[3]
-    # 120 E: night.
-    assert haze[4] == 0.0
     # 55 E from a satellite overhead there: a steep view, no haze.
     assert haze_penalty(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
 
 
-def test_the_penalties_go_with_the_recipes_day_layer():
-    from datetime import datetime
+def test_the_penalties_hold_wherever_the_recipe_shows_its_day_layer():
     from importlib.resources import files
 
     import yaml
 
-    from georing.mosaic import PENALTY_SUN_ZENITH_DEG, day_weight
+    from georing.mosaic import PENALTY_SUN_ZENITH_DEG, penalty_weight
 
-    # The TwilightCompositor's blend: night layer alone from a sun zenith of lim_high.
+    # The TwilightCompositor's blend: the day layer comes in at a sun zenith of lim_high.
     recipe = yaml.safe_load((files("georing") / "satpy" / "composites" / "visir.yaml").read_text().replace(
         "!!python/name:", ""))["composites"]["georing"]
-    assert PENALTY_SUN_ZENITH_DEG == (recipe["lim_high"], recipe["lim_low"])
-    sun_up = np.sin(np.radians([3.9, 6.0, 8.1]))
-    assert day_weight(sun_up).tolist()[::2] == [0.0, 1.0] and 0.0 < day_weight(sun_up)[1] < 1.0
+    assert PENALTY_SUN_ZENITH_DEG[1] == recipe["lim_high"]
+    weight = penalty_weight(np.sin(np.radians([1.9, 3.0, 4.1])))
+    assert weight[0] == 0.0 and 0.0 < weight[1] < 1.0 and weight[2] == 1.0
 
-    sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 1.9 E
-    # Along the equator the sun stands 91.9 - lon degrees up: 3 at 89 E, 6 at 86 E, 12 at 80 E.
-    lat, lon = np.array([0.0]), np.array([89.0, 86.0, 80.0])
-    zenith = view_zenith(lat, lon, 45.5, HEIGHT)
-    haze = haze_penalty(lat, lon, zenith, sun, 45.5, HEIGHT)[0]
-    assert haze[0] == 0.0 and 0.0 < haze[1] and 0.0 < haze[2]
-    assert glint_penalty(lat, lon[:1], sun, 45.5, HEIGHT)[0, 0] == 0.0
+
+def test_the_blends_by_day_and_by_night_mix_by_weight_and_keep_what_either_covers():
+    from georing.mosaic import mix
+
+    night, day = np.zeros((4, 1, 3), np.uint8), np.zeros((4, 1, 3), np.uint8)
+    night[0], night[3] = 100, 255
+    day[0], day[3] = 200, 255
+    day[3, 0, 2] = 0  # the day's blend sees nothing there
+    out = mix(night, day, np.array([[0.0, 0.25, 1.0]], np.float32))
+    assert out[0, 0].tolist() == [100, 125, 100]
+    assert out[3, 0].tolist() == [255, 255, 255]
 
 
 def test_a_view_facing_a_high_sun_counts_as_hazier_over_water():
@@ -329,6 +330,28 @@ def test_by_day_the_join_reads_the_sea_from_the_land_mask(tmp_path):
         with rasterio.open(joined) as src:
             red[name] = pixel(src, 32.0)[0]
     assert red["land"] == 200 and red["sea"] <= 130
+
+
+def test_by_night_the_join_ranks_by_pixel_size_alone(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from georing.mosaic import join_renderings
+
+    renders = {
+        "meteosat-0": write_render(tmp_path / "zero.tif", 0.0, 200),
+        "meteosat-iodc": write_render(tmp_path / "iodc.tif", 45.5, 100),
+    }
+    mask = str(tmp_path / "sea.tif")
+    with rasterio.open(mask, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
+                       crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+        dst.write(np.zeros((1, 180, 360), dtype=np.uint8))
+    # The sea at 32 E that Meteosat-9 takes at 05:00 (above) is MTG-I1's at
+    # 03:00, the sun 15 degrees below the horizon: its 1 km pixel is finer.
+    joined = str(tmp_path / "joined.tif")
+    join_renderings(renders, joined, slot="2026-03-20T03:00:00+00:00", threads=2, zoom=3, land_mask=mask)
+    with rasterio.open(joined) as src:
+        assert pixel(src, 32.0)[0] == 200
 
 
 def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):

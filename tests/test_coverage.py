@@ -75,8 +75,9 @@ const rows = points.map(([lat, lon, water]) => {
   const angle = positions.map((p) => C.viewAngle(lat, lon, p));
   const penalty = positions.map((p, i) => C.viewPenalty(cl, sl, co, so, sun, C.satVector(p[1]), angle[i], water));
   const share = new Array(angle.length);
-  C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share);
-  return { angle, penalty, share };
+  const weight = C.penaltyWeight(cl * (sun[0] * co + sun[1] * so) + sun[2] * sl);
+  C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share, undefined, weight);
+  return { angle, penalty, share, weight };
 });
 const positions = C.SATELLITES.map((s) => [s.position, C.positions(s, when)]);
 console.log(JSON.stringify({ sun, positions, rows }));
@@ -87,15 +88,22 @@ console.log(JSON.stringify({ sun, positions, rows }));
 def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     when = "2026-11-17T14:00:00+00:00"  # a low sun over the Indian Ocean
     rng = np.random.default_rng(0)
+    sun = mosaic.sun_direction(datetime.fromisoformat(when))
     points = np.column_stack(
         [rng.uniform(-80, 80, 300), rng.uniform(-180, 180, 300), rng.choice([0.0, 0.4, 1.0], 300)]
     ).tolist()
+    # And some where the selections by day and by night are mixed.
+    lat, lon = rng.uniform(-80, 80, 20000), rng.uniform(-180, 180, 20000)
+    la, lo = np.radians(lat), np.radians(lon)
+    weight = mosaic.penalty_weight(np.cos(la) * (sun[0] * np.cos(lo) + sun[1] * np.sin(lo)) + sun[2] * np.sin(la))
+    twilight = np.flatnonzero((weight > 0) & (weight < 1))[:30]
+    assert len(twilight) == 30
+    points += [[float(lat[k]), float(lon[k]), 1.0] for k in twilight]
     run = subprocess.run(
         ["node", "-e", HARNESS, str(CORE), when],
         input=json.dumps(points), capture_output=True, text=True, check=True,
     )
     page = json.loads(run.stdout)
-    sun = mosaic.sun_direction(datetime.fromisoformat(when))
     np.testing.assert_allclose(page["sun"], sun, atol=1e-9)
 
     positions = [[tuple(p) for p in pos] for _, pos in page["positions"]]
@@ -111,14 +119,19 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
         seen = [a <= mosaic.MAX_VIEW_ZENITH_DEG for a in angles]
         if not any(seen):
             continue
-        # blend's share of each satellite: its colour alone in the red channel.
+        weight = mosaic.penalty_weight(mosaic.sun_up_at(la, lo, sun))
+        assert row["weight"] == pytest.approx(float(weight[0, 0]), abs=1e-5)
+        # The join's share of each satellite: its colour alone in the red
+        # channel, by day and by night mixed.
         for i in range(len(positions)):
-            layers = []
+            by = {"day": [], "night": []}
             for j, (angle, penalty) in enumerate(zip(angles, penalties, strict=True)):
                 rgba = np.zeros((4, 1, 1), np.uint8)
                 rgba[3] = 255 if seen[j] else 0
                 rgba[0] = 255 if j == i else 0
                 zenith = np.full((1, 1), angle, np.float32)
-                rank = mosaic.seam_rank(zenith, mosaic.PIXEL_KM[page["positions"][j][0]]) + penalty
-                layers.append((zenith, rgba, rank, np.full((1, 1), penalty, np.float32)))
-            assert row["share"][i] == pytest.approx(mosaic.blend(layers)[0, 0, 0] / 255, abs=2 / 255)
+                rank = mosaic.seam_rank(zenith, mosaic.PIXEL_KM[page["positions"][j][0]])
+                by["day"].append((zenith, rgba, rank + penalty, np.full((1, 1), penalty, np.float32)))
+                by["night"].append((zenith, rgba, rank, np.zeros((1, 1), np.float32)))
+            joined = mosaic.mix(mosaic.blend(by["night"]), mosaic.blend(by["day"]), weight)
+            assert row["share"][i] == pytest.approx(joined[0, 0, 0] / 255, abs=2 / 255)
