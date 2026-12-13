@@ -30,6 +30,7 @@ def test_a_slot_is_done_once_its_mosaic_item_exists(tmp_path):
     item = catalogue.mosaic(SLOT)
     assert item["properties"]["georing:disks"] == ["goes-east", "goes-west", "himawari"]
     assert item["properties"]["georing:missing_disks"] == ["meteosat-0"]
+    assert item["properties"]["georing:partial_disks"] == {}
 
 
 def test_the_item_says_whose_data_the_mosaic_is_made_of():

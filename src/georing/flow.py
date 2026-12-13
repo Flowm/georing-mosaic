@@ -55,6 +55,9 @@ LOOK_BACK = timedelta(hours=48)
 LIGHTS_TIMEOUT = timedelta(hours=4)
 # A scratch directory untouched for this long was left by a run that died.
 STALE_SCRATCH = timedelta(hours=3)
+# A Rendering that lacks more of its disk than this is joined all the same,
+# and named in the Item: whole ones lack 0.1 % at most.
+PARTIAL_DISK_SHARE = 0.01
 
 
 def scheduled_slot(slot: datetime | None) -> datetime:
@@ -151,15 +154,20 @@ def city_lights() -> str:
 
 
 @task
-def render(position: str, slot: datetime, scratch: str) -> None:
-    """Render one Disk to a lossless Rendering on scratch."""
+def render(position: str, slot: datetime, scratch: str) -> float:
+    """Render one Disk to a lossless Rendering on scratch.
+
+    Returns the share of its disk the Rendering is transparent in
+    (`georing.render.missing_share`).
+    """
     cfg = settings()
     # A render keeps to its own share of the cores; others may run beside it.
-    _step(
+    result = _step(
         cfg, f"render {position}", "georing.render:render_disk", _env(cfg, Path(scratch), cfg.cores),
         position=position, disk_dir=f"{scratch}/{position}",
         grid_dir=str(cfg.work_dir.resolve() / "grids"), dest=f"{scratch}/{position}.tif", threads=cfg.cores,
     )
+    return float((result or {}).get("missing_share", 0.0))
 
 
 @task(task_run_name="join")
@@ -184,11 +192,11 @@ def encode(slot: datetime, scratch: str) -> None:
 
 
 @task(task_run_name="publish")
-def publish(slot: datetime, disks: list[str], scratch: str) -> None:
+def publish(slot: datetime, disks: list[str], scratch: str, partial: dict[str, float]) -> None:
     """Put the Mosaic in the store, and its Item beside it."""
     cfg = settings()
     missing = [p for p in cfg.satellite_set if p not in disks]
-    Catalogue(cfg.store).publish(slot, Path(f"{scratch}/{mosaic_id(slot)}.tif"), disks, missing)
+    Catalogue(cfg.store).publish(slot, Path(f"{scratch}/{mosaic_id(slot)}.tif"), disks, missing, partial)
 
 
 @task(task_run_name="index")
@@ -358,6 +366,7 @@ def _build(
         raise
 
     renders: dict[str, str] = {}
+    partial: dict[str, float] = {}
     # Render each Disk as it arrives: a late one must not hold up the others.
     # ``cfg.parallel_renders`` run at once; a Disk that arrives meanwhile waits.
     rendering = {}
@@ -382,6 +391,9 @@ def _build(
                 log.error("Rendering %s failed: %r", position, outcome)
                 continue
             renders[position] = f"{scratch}/{position}.tif"
+            if outcome > PARTIAL_DISK_SHARE:
+                log.warning("The Rendering of %s lacks %.0f%% of its disk", position, 100 * outcome)
+                partial[position] = outcome
     if not renders:
         return None
 
@@ -395,7 +407,7 @@ def _build(
     sources = {p: renders[p] for p in cfg.satellite_set if p in renders}
     join(sources, slot, str(scratch))
     encode(slot, str(scratch))
-    publish(slot, list(sources), str(scratch))
+    publish(slot, list(sources), str(scratch), partial)
     return list(sources), index()
 
 

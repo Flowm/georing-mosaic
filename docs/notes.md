@@ -29,6 +29,12 @@ buckets are in `us-east-1` and allow anonymous access.
 - Bands: C01 blue, C02 red (0.5 km), C03 0.86 µm, C07 3.9 µm, C13 10.3 µm. ABI
   has no green band; the Recipe synthesises it.
 - Scans start at 20 seconds past each 10 minutes. C02 arrives last.
+- A file can be whole and still hold no value in part of its disk: GOES-18's
+  C01 of 2026-12-11 19:00 flagged 22 million pixels so, the other four bands
+  were whole, and the Mosaic had a hole in the South Pacific between 40 and
+  70°S. The render step now measures it (plan, "Flow"). Measured on stored
+  Renderings, a whole one lacks 0.0 % of its disk within 80° of vertical,
+  Meteosat-9's 0.01–0.1 %; the measure reads each in about a second.
 - `ABI-L2-MCMIPF` holds all bands in one 369 MB file at 2 km. It is not used,
   because it discards detail.
 

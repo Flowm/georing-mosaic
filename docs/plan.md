@@ -254,6 +254,15 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   source does not hold by the deadline is to be expected, so its download
   task ends without failing and the run logs one warning line for it; until
   2026-11-22 the task failed, and Prefect logged each with a traceback.
+- **A Rendering that lacks part of its disk is joined and named.** The
+  render step measures the share of its disk, within 80° of vertical, that
+  is transparent; above 1 % the run logs a warning and the Item names the
+  Disk in `georing:partial_disks` with that share. Whole Renderings lack
+  0.1 % at most. Such a Disk is not left out: what it holds is still the best
+  view of most of its disk, and no rebuild is asked for it, as the source
+  rarely mends a scan. Until 2026-12-14 nothing noticed: GOES-18's blue band
+  of 2026-12-11 19:00 held no value in 22 million pixels, and the Item listed
+  all five Disks as whole.
 - **Scratch is removed when a run ends,** failed or not. What a run that was
   killed leaves is removed by a later run once nothing has touched it for
   three hours.
@@ -302,8 +311,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   per Slot. A reader has every Slot after two requests. Until 2026-11-13 the
   Collection listed one catalogue file per day, which cost a reader a request
   per day and the code a walk over the folders. The Item records which Disks
-  the Mosaic was built from, which it lacks, and the attribution each provider
-  asks for.
+  the Mosaic was built from, which it lacks, which lack part of their disk,
+  and the attribution each provider asks for.
 - **Each item link in the Collection carries its Item's `datetime`,** the
   Slot in RFC 3339 UTC (`2026-11-13T15:00:00Z`), so a client builds the
   timeline from `collection.json` alone. Consumers may rely on it. STAC 1.1

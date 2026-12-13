@@ -109,3 +109,37 @@ def test_a_rendering_carries_where_the_satellite_actually_was():
     assert tags == {"GEORING_SATELLITE_LON": "46.1230", "GEORING_SATELLITE_HEIGHT": "35784582.8000",
                     "GEORING_SATELLITE_LAT": "-6.4760"}
     assert render.satellite_position_tags(Scene(Band({"orbital_parameters": {"projection_longitude": -75.0}}))) == {}
+
+
+def write_rendering(path, alpha):
+    """Write a Rendering of GOES-East's full disk, opaque where ``alpha`` is."""
+    import rasterio
+    from rasterio.transform import from_bounds
+
+    height = 35786023.0
+    half = 0.151872 * height  # the edge of a full disk, in metres of scan angle
+    size = alpha.shape[0]
+    profile = dict(
+        driver="GTiff", width=size, height=size, count=4, dtype="uint8",
+        crs=f"+proj=geos +lon_0=-75 +h={height} +sweep=x +ellps=GRS80",
+        transform=from_bounds(-half, -half, half, half, size, size),
+    )
+    with rasterio.open(path, "w", **profile) as dst:
+        dst.write(np.full((3, size, size), 128, np.uint8), [1, 2, 3])
+        dst.write(alpha, 4)
+
+
+def test_a_rendering_that_lacks_part_of_its_disk_says_how_much(tmp_path):
+    size = 2100
+    # Transparent beyond the Earth's limb, as every Rendering is.
+    whole = np.zeros((size, size), np.uint8)
+    edge = (np.arange(size) + 0.5) / size * 2 - 1
+    whole[np.hypot(edge[None, :], edge[:, None]) < 0.99] = 255
+    write_rendering(tmp_path / "whole.tif", whole)
+    assert render.missing_share(str(tmp_path / "whole.tif")) == 0.0
+
+    # A quarter of the disk with no value, as in one band of a Disk.
+    lacking = whole.copy()
+    lacking[size // 2:, size // 2:] = 0
+    write_rendering(tmp_path / "lacking.tif", lacking)
+    assert abs(render.missing_share(str(tmp_path / "lacking.tif")) - 0.25) < 0.01

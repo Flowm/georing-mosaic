@@ -34,10 +34,20 @@ KNOWN_LOG_LINES = {
 }
 
 
-def render_disk(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> None:
+# A Disk can lack part of a band: on 2026-12-11 at 19:00 GOES-18's blue band
+# flagged 22 million of its pixels as holding no value, the other bands were
+# whole, and the Mosaic had a hole in the South Pacific. The share of the
+# Rendering's disk that is transparent is measured within this view angle,
+# where every whole Rendering is opaque.
+CHECKED_VIEW_DEG = 80.0
+
+
+def render_disk(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> dict:
     """Render the Disk in ``disk_dir`` to ``dest``, lossless, in the satellite's own view.
 
     The Mosaic is joined from these files, so it is compressed once.
+    Returns ``{"missing_share": ...}``, the share of the disk the Rendering
+    is transparent in (`missing_share`).
     """
     scn = load_recipe(position, disk_dir, grid_dir)
     position_tags = satellite_position_tags(scn)
@@ -56,6 +66,34 @@ def render_disk(position: str, disk_dir: str, grid_dir: str, dest: str, threads:
         bigtiff="YES",
         num_threads=threads,
     )
+    return {"missing_share": missing_share(dest)}
+
+
+def missing_share(path: str) -> float:
+    """Return the share of a Rendering's disk, seen within ``CHECKED_VIEW_DEG``, where it is transparent.
+
+    On the satellite's own grid (geostationary, in metres of scan angle
+    times its height) that part of the disk is a circle about the centre,
+    the Earth taken as a sphere. Read at about 1,000 px across.
+    """
+    import numpy as np
+    import rasterio
+    from rasterio.enums import Resampling
+
+    from georing.mosaic import EARTH_RADIUS
+
+    with rasterio.open(path) as src:
+        step = max(1, src.width // 1024)
+        rows, cols = src.height // step, src.width // step
+        alpha = src.read(src.count, out_shape=(rows, cols), resampling=Resampling.nearest)
+        t = src.transform @ src.transform.scale(src.width / cols, src.height / rows)
+        height = src.crs.to_dict()["h"]
+    x = t.c + (np.arange(cols) + 0.5) * t.a
+    y = t.f + (np.arange(rows) + 0.5) * t.e
+    scan = np.hypot(x[None, :], y[:, None]) / height
+    limit = np.arcsin(EARTH_RADIUS / (EARTH_RADIUS + height) * np.sin(np.radians(CHECKED_VIEW_DEG)))
+    disk = scan < limit
+    return round(float((alpha[disk] == 0).mean()), 4) if disk.any() else 1.0
 
 
 def satellite_position_tags(scn) -> dict[str, str]:

@@ -48,8 +48,12 @@ def day_path(slot: datetime) -> str:
     return f"mosaic/{slot:%Y/%m/%d}"
 
 
-def mosaic_item(slot: datetime, disks: list[str], missing: list[str]) -> dict:
-    """Return the Item of a Mosaic: which Disks it was built from, and whose data they are."""
+def mosaic_item(slot: datetime, disks: list[str], missing: list[str], partial: dict[str, float] | None = None) -> dict:
+    """Return the Item of a Mosaic: which Disks it was built from, and whose data they are.
+
+    ``partial`` holds the Disks whose Renderings lack part of their disk, and
+    the share each lacks.
+    """
     west, south, east, north = WORLD
     return {
         "type": "Feature",
@@ -66,6 +70,7 @@ def mosaic_item(slot: datetime, disks: list[str], missing: list[str]) -> dict:
             "created": _iso(datetime.now(UTC)),
             "georing:disks": disks,
             "georing:missing_disks": missing,
+            "georing:partial_disks": partial or {},
             "georing:attribution": attribution(disks, slot.year),
         },
         "assets": {"image": {"href": f"./{mosaic_id(slot)}.tif", "type": COG, "roles": ["data", "visual"]}},
@@ -106,10 +111,12 @@ class Catalogue:
             if key.rsplit("/", 1)[-1].startswith("georing_") and key.endswith(".json")
         ]
 
-    def publish(self, slot: datetime, local: Path, disks: list[str], missing: list[str]) -> None:
+    def publish(
+        self, slot: datetime, local: Path, disks: list[str], missing: list[str], partial: dict[str, float] | None = None
+    ) -> None:
         """Put the Mosaic of ``slot`` at ``local`` in its place and write its Item beside it (`mosaic_item`)."""
         self.store.put_file(local, f"{day_path(slot)}/{mosaic_id(slot)}.tif", COG)
-        self.store.write_json(f"{day_path(slot)}/{mosaic_id(slot)}.json", mosaic_item(slot, disks, missing))
+        self.store.write_json(f"{day_path(slot)}/{mosaic_id(slot)}.json", mosaic_item(slot, disks, missing, partial))
 
     def index(self) -> dict:
         """Rewrite the Collection, the root and ``latest.json``.

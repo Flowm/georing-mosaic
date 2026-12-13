@@ -137,6 +137,23 @@ def test_a_missing_disk_is_left_out_and_recorded(steps, tmp_path):
     assert "render meteosat-0" not in steps["steps"]
 
 
+def test_a_rendering_that_lacks_part_of_its_disk_is_joined_and_named_in_the_item(steps, monkeypatch, tmp_path):
+    original = flow.run_step
+
+    def run_step(step, *args, **kwargs):
+        result = original(step, *args, **kwargs)
+        if step == "render goes-west":
+            return {"missing_share": 0.23}
+        if step == "render himawari":
+            return {"missing_share": 0.001}  # as a whole one may
+        return result
+
+    monkeypatch.setattr(flow, "run_step", run_step)
+    assert flow.build_slot(SLOT)["disks"] == ALL
+    item = json.loads((tmp_path / "out/mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json").read_text())
+    assert item["properties"]["georing:partial_disks"] == {"goes-west": 0.23}
+
+
 def test_a_disk_that_arrives_late_does_not_hold_up_the_others(steps, monkeypatch):
     original = flow.run_step
     another_rendered = threading.Event()
