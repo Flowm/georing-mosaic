@@ -27,9 +27,12 @@ def download_disk(position: str, slot: str, dest: str) -> None:
     when = datetime.fromisoformat(slot)
     out = Path(dest)
     out.mkdir(parents=True, exist_ok=True)
-    files = _from_bucket(sat, when, out) if isinstance(sat, InBucket) else _from_eumetsat(sat, when, out)
-    if files != sat.expected_files:
-        raise DiskMissing(f"{position}: {files} of {sat.expected_files} files for {slot}")
+    if isinstance(sat, InBucket):
+        files, expected = _from_bucket(sat, when, out), len(sat.file_ids())
+    else:
+        files, expected = _from_eumetsat(sat, when, out), sat.expected_files
+    if files != expected:
+        raise DiskMissing(f"{position}: {files} of {expected} files for {slot}")
 
 
 def poll_disk(position: str, slot: str, dest: str) -> str | None:
@@ -49,7 +52,7 @@ def disk_available(position: str, slot: datetime) -> bool:
     """Return whether the source holds the whole Disk of ``position`` for ``slot``."""
     sat = by_position(position)
     if isinstance(sat, InBucket):
-        return len(_bucket_objects(_s3(), sat, slot)) == sat.expected_files
+        return len(_bucket_objects(_s3(), sat, slot)) == len(sat.file_ids())
     try:
         return len(_eumetsat_entries(sat, slot)) == sat.expected_files
     except DiskMissing:
@@ -88,19 +91,36 @@ def _s3():
 
 
 def _bucket_objects(s3, sat: InBucket, slot: datetime) -> list[dict]:
+    """Return the objects of the Disk's files that the bucket holds, one for each (`InBucket.file_ids`).
+
+    Counting the files a pattern matches is not enough: two productions of
+    one band and none of another would pass as a whole Disk. Of two, the
+    later is taken; their names sort by when each was made.
+    """
     pattern = sat.key_pattern(slot)
-    objects = []
+    chosen: dict[tuple[str, ...], dict] = {}
     for page in s3.get_paginator("list_objects_v2").paginate(
         Bucket=sat.bucket, Prefix=sat.prefix(slot)
     ):
-        objects += [o for o in page.get("Contents", []) if pattern.search(o["Key"])]
-    return objects
+        for obj in page.get("Contents", []):
+            if not (match := pattern.search(obj["Key"])):
+                continue
+            file_id = tuple(group for _, group in sorted(match.groupdict().items()))
+            if file_id in sat.file_ids() and obj["Key"] > chosen.get(file_id, {}).get("Key", ""):
+                chosen[file_id] = obj
+    return list(chosen.values())
 
 
 def _from_bucket(sat: InBucket, slot: datetime, out: Path) -> int:
     """Fetch the Disk's files that the bucket holds; return how many there are."""
     s3 = _s3()
     objects = _bucket_objects(s3, sat, slot)
+    # A production fetched in an earlier poll that a later one replaced.
+    names = {obj["Key"].rsplit("/", 1)[-1] for obj in objects}
+    pattern = sat.key_pattern(slot)
+    for path in out.iterdir():
+        if pattern.search(path.name) and path.name not in names:
+            path.unlink()
 
     def fetch(obj: dict) -> None:
         path = out / obj["Key"].rsplit("/", 1)[-1]
@@ -133,9 +153,13 @@ def _eumetsat_entries(sat: InDataStore, slot: datetime) -> list[tuple]:
             p for p in found
             if slot <= p.sensing_start.replace(tzinfo=slot.tzinfo) < slot + timedelta(minutes=1)
         ]
-        if len(products) != 1:
-            raise DiskMissing(f"{sat.position}: {len(products)} products in {collection_id}")
-        product = products[0]
+        # A scan cut short is a PART product, of a few seconds. Of two whole
+        # ones the later made is taken: the name says when.
+        whole = [p for p in products if "-PART-" not in str(p)]
+        if not whole:
+            partial = f", {len(products)} cut short" if products else ""
+            raise DiskMissing(f"{sat.position}: no whole product in {collection_id}{partial}")
+        product = max(whole, key=str)
         jobs += [(product, e) for e in product.entries if re.search(sat.entries, e)]
     return jobs
 

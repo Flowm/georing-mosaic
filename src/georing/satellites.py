@@ -15,7 +15,6 @@ class Satellite:
     position: str
     platform: str
     reader: str
-    expected_files: int = 0
     # Its colour bands' pixel straight down, in km, as the join ranks its view
     # (georing.mosaic.seam_rank): the others' blue and green are 1 km.
     pixel_km: float = 1.0
@@ -34,7 +33,15 @@ class InBucket(Satellite):
         raise NotImplementedError
 
     def key_pattern(self, slot: datetime) -> re.Pattern[str]:
-        """Return the pattern matching the Disk's files under :meth:`prefix`."""
+        """Return the pattern matching the Disk's files under :meth:`prefix`.
+
+        Its named groups, ``band`` and for some ``segment``, say which of
+        the Disk's files a key is (:meth:`file_ids`).
+        """
+        raise NotImplementedError
+
+    def file_ids(self) -> frozenset[tuple[str, ...]]:
+        """Return the files a whole Disk is made of, as the groups of :meth:`key_pattern` name them."""
         raise NotImplementedError
 
 
@@ -45,6 +52,8 @@ class InDataStore(Satellite):
     collections: tuple[str, ...] = ()
     # The product's files that make the Disk, by their names.
     entries: str = ""
+    # How many of them there are in all the collections.
+    expected_files: int = 0
 
 
 @dataclass(frozen=True)
@@ -62,9 +71,12 @@ class Goes(InBucket):
     def key_pattern(self, slot: datetime) -> re.Pattern[str]:
         bands = "|".join(self.bands)
         return re.compile(
-            rf"OR_ABI-L1b-RadF-M\d(?:{bands})"
+            rf"OR_ABI-L1b-RadF-M\d(?P<band>{bands})"
             rf"_G{self.number}_s{slot:%Y%j%H%M}\d{{3}}_.*\.nc$"
         )
+
+    def file_ids(self) -> frozenset[tuple[str, ...]]:
+        return frozenset((band,) for band in self.bands)
 
 
 @dataclass(frozen=True)
@@ -82,15 +94,18 @@ class Himawari(InBucket):
     def key_pattern(self, slot: datetime) -> re.Pattern[str]:
         bands = "|".join(self.bands)
         return re.compile(
-            rf"HS_H{self.number:02d}_{slot:%Y%m%d_%H%M}_(?:{bands})"
-            rf"_FLDK_R\d\d_S\d{{4}}\.DAT\.bz2$"
+            rf"HS_H{self.number:02d}_{slot:%Y%m%d_%H%M}_(?P<band>{bands})"
+            rf"_FLDK_R\d\d_S(?P<segment>\d\d)10\.DAT\.bz2$"
         )
+
+    def file_ids(self) -> frozenset[tuple[str, ...]]:
+        return frozenset((band, f"{segment:02d}") for band in self.bands for segment in range(1, 11))
 
 
 SATELLITE_SET: tuple[Satellite, ...] = (
-    Goes("goes-east", "GOES-19", "abi_l1b", bucket="noaa-goes19", number=19, expected_files=5),
-    Goes("goes-west", "GOES-18", "abi_l1b", bucket="noaa-goes18", number=18, expected_files=5),
-    Himawari("himawari", "Himawari-9", "ahi_hsd", bucket="noaa-himawari9", expected_files=60),
+    Goes("goes-east", "GOES-19", "abi_l1b", bucket="noaa-goes19", number=19),
+    Goes("goes-west", "GOES-18", "abi_l1b", bucket="noaa-goes18", number=18),
+    Himawari("himawari", "Himawari-9", "ahi_hsd", bucket="noaa-himawari9"),
     InDataStore(
         "meteosat-0",
         "MTG-I1",

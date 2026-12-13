@@ -79,3 +79,71 @@ def test_a_file_already_on_disk_at_its_full_size_is_not_fetched_again(bucket, tm
     download.download_disk("goes-east", SLOT.isoformat(), str(tmp_path))
 
     assert bucket.fetched == [goes_key("C01")]
+
+
+def test_two_productions_of_one_band_do_not_stand_in_for_another(bucket, tmp_path):
+    bucket.keys.remove(goes_key("C13"))
+    bucket.keys.append(goes_key("C01", created="20263141812000"))
+    assert not download.disk_available("goes-east", SLOT)
+    with pytest.raises(download.DiskMissing, match="4 of 5 files"):
+        download.download_disk("goes-east", SLOT.isoformat(), str(tmp_path))
+
+
+def test_of_two_productions_of_a_band_the_later_is_taken_and_the_earlier_removed(bucket, tmp_path):
+    download.download_disk("goes-east", SLOT.isoformat(), str(tmp_path))
+    later = goes_key("C01", created="20263141812000")
+    bucket.keys.append(later)
+    assert download.disk_available("goes-east", SLOT)
+
+    download.download_disk("goes-east", SLOT.isoformat(), str(tmp_path))
+
+    assert sorted(p.name for p in tmp_path.glob("*C01*")) == [later.rsplit("/", 1)[-1]]
+    assert len(list(tmp_path.iterdir())) == 5
+
+
+def test_a_himawari_disk_is_each_segment_of_each_band(monkeypatch):
+    prefix = "AHI-L1b-FLDK/2026/11/10/1800/"
+    keys = [
+        f"{prefix}HS_H09_20261110_1800_{band}_FLDK_R10_S{segment:02d}10.DAT.bz2"
+        for band in ("B01", "B02", "B03", "B04", "B07", "B13") for segment in range(1, 11)
+    ]
+    s3 = FakeS3(keys)
+    monkeypatch.setattr(download, "_s3", lambda: s3)
+    assert download.disk_available("himawari", SLOT)
+    # One segment twice, at another resolution, and another not at all.
+    s3.keys = [k for k in keys if "B13_FLDK_R10_S0410" not in k] + [keys[0].replace("_R10_", "_R20_")]
+    assert not download.disk_available("himawari", SLOT)
+
+
+class FakeProduct:
+    def __init__(self, name: str, start: datetime, bodies: int):
+        self.name, self.sensing_start = name, start.replace(tzinfo=None)
+        self.entries = [f"{name}-BODY-{i:04d}.nc" for i in range(1, bodies + 1)]
+
+    def __str__(self):
+        return self.name
+
+
+def data_store(monkeypatch, products: list[FakeProduct]):
+    import sys
+    import types
+
+    collection = types.SimpleNamespace(search=lambda dtstart, dtend: products)
+    store = types.SimpleNamespace(get_collection=lambda collection_id: collection)
+    eumdac = types.SimpleNamespace(AccessToken=lambda credentials: None, DataStore=lambda token: store)
+    monkeypatch.setitem(sys.modules, "eumdac", eumdac)
+    monkeypatch.setenv("EUMETSAT_CONSUMER_KEY", "key")
+    monkeypatch.setenv("EUMETSAT_CONSUMER_SECRET", "secret")
+
+
+def test_a_meteosat_scan_cut_short_is_passed_over_for_the_whole_one(monkeypatch):
+    start = SLOT.replace(second=7)
+    part = FakeProduct("FCI-1C-RRAD-FDHSI-FD-PART-x_C_EUMT_20261110180331", start, 1)
+    data_store(monkeypatch, [part])
+    assert not download.disk_available("meteosat-0", SLOT)
+    with pytest.raises(download.DiskMissing, match="no whole product .* 1 cut short"):
+        download._eumetsat_entries(download.by_position("meteosat-0"), SLOT)
+
+    whole = FakeProduct("FCI-1C-RRAD-FDHSI-FD--x_C_EUMT_20261110181013", start, 40)
+    data_store(monkeypatch, [part, whole])
+    assert download.disk_available("meteosat-0", SLOT)

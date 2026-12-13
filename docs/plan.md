@@ -254,6 +254,15 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   source does not hold by the deadline is to be expected, so its download
   task ends without failing and the run logs one warning line for it; until
   2026-11-22 the task failed, and Prefect logged each with a traceback.
+- **A Disk is whole when each of its files is there,** named by what it
+  holds: each band of a GOES scan, each of the ten segments of each Himawari
+  band, a product of the scan on the hour in each Meteosat collection that is
+  not cut short. Of two productions of one file the later is taken, and one
+  fetched in an earlier poll is removed. Until 2026-12-14 the files a pattern
+  matched were counted, so two productions of one band could pass for a
+  missing other, and a Meteosat scan both cut short (a `-PART-` product of
+  15 s, as MTG-I1's of 2026-12-12 09:00) and whole would have read as no
+  Disk.
 - **A Rendering that lacks part of its disk is joined and named.** The
   render step measures the share of its disk, within 80° of vertical, that
   is transparent; above 1 % the run logs a warning and the Item names the
