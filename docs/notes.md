@@ -1403,12 +1403,14 @@ client to one version: a client newer than a self-hosted server is unsupported.
   (`georing_mosaic_20261113T1500Z.json`), and satvis falls back to that while
   the field is missing. Fetching every Item instead costs one request per
   Slot kept: 168 for a week.
-- A Mosaic's file is replaced under the same name when its Slot is rebuilt for
-  a late Disk, and the new file's tiles lie at other offsets. A reader must
-  not use a header on a file it was not read from: it sends `If-Match` with
-  the ETag it got with the header on every tile request, and reads the header
-  again when the answer is 412. R2 answers so through its S3 interface
-  (checked on 2026-11-12); its public address is not checked.
+- A rebuilt Slot's Mosaic has a file name of its own (plan, "Catalogue and
+  storage"): take it from the Item's `assets.image.href`, and read the Item
+  again when a Slot is shown again. Before 2026-12-14 a rebuild replaced the
+  file under the same name, with its tiles at other offsets, so a reader had
+  to send `If-Match` with the header's ETag on every tile request and read
+  the header again on a 412. It still may, for files written before: R2
+  answers so through its S3 interface (checked on 2026-11-12); its public
+  address is not checked.
 - Web: Cesium has no COG support. Write a small imagery provider on
   `@cogeotiff/core` (9 kB gzipped): `getTile(x, y)` returns the tile's bytes
   and type from one range request. Model the time handling on

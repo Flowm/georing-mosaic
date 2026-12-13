@@ -364,9 +364,21 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   rebuild, a backfill and whatever a lifecycle rule removes. Its cost grows
   with what is kept: 124 bytes of list and two keys to look through per Slot,
   which is 1.1 MB and 18 list requests after a year kept in full. An Item is
-  written after its image and never again, so an Item means both are there;
-  where a lifecycle rule removes them, one rule for the `mosaic/` prefix keeps
-  it so.
+  written after its image, so an Item means both are there; where a lifecycle
+  rule removes them, one rule for the `mosaic/` prefix keeps it so. If every
+  try of the index step fails, the Slot is there but not listed until the
+  next build writes the list again.
+- **A rebuild writes its image under a name of its own** and then replaces
+  the Item, which points to it: `georing_mosaic_20261110T1800Z.tif` first,
+  then `georing_mosaic_20261110T1800Z_built20261110T2014Z.tif`. Until the
+  Item is replaced the old Item and image stand as they were, so a failure
+  between the two leaves nothing that disagrees, and a cache in front of the
+  bucket has nothing under the new name to serve stale. The old image stays,
+  like every product, until whatever removes products removes it. A reader
+  takes the image from the Item's `assets.image.href` or from `latest.json`,
+  never from the Item's name. Until 2026-12-14 a rebuild replaced the image
+  under the same name, and Cloudflare served the old one's byte ranges for
+  hours after (2026-11-29 06:00, `geo-test`).
 - **Raw downloads** live on the worker's scratch disk and are removed when
   their Slot finishes.
 
@@ -437,15 +449,6 @@ reading".
 5. **The satvis layer,** in the satvis repository.
 
 ## Open items
-
-- **A replaced Mosaic stays cached at the edge.** Behind `s.satvis.space`
-  Cloudflare serves byte ranges of a Mosaic from its cache: after Slot
-  2026-11-29 06:00 of `geo-test` was built again, range requests still got
-  the old file 1.9 hours later (`cf-cache-status: HIT`, its old
-  `last-modified` and ETag), while a HEAD showed the new one; a query string
-  did not bypass it. A rebuild of a Slot that lacked a Disk is therefore not
-  seen for hours, and a reader may get the new header with old tiles. Purge
-  the key on publish, or give each build of a Slot its own key.
 
 - **EUMETSAT licence.** Confirm the reading in ADR 0002 with EUMETSAT before
   the product is public. The policy lists hourly SEVIRI data, Meteosat-9's

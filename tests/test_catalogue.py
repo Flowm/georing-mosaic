@@ -97,6 +97,56 @@ def test_publishing_again_replaces_the_mosaic(tmp_path):
     assert not list((tmp_path / "out").rglob("*.part"))
 
 
+def test_a_rebuild_puts_its_image_under_a_name_of_its_own(tmp_path):
+    out = tmp_path / "out"
+    catalogue = Catalogue(Directory(out))
+    publish(catalogue, tmp_path, SLOT, ["goes-east"])
+    publish(catalogue, tmp_path, SLOT, ["goes-east", "goes-west"])
+
+    folder = out / "mosaic/2026/11/10"
+    first, rebuilt = sorted(p.name for p in folder.glob("*.tif"))
+    assert first == "georing_mosaic_20261110T1800Z.tif"
+    assert rebuilt.startswith("georing_mosaic_20261110T1800Z_built")
+    assert catalogue.mosaic(SLOT)["assets"]["image"]["href"] == f"./{rebuilt}"
+    assert read(out / "latest.json")["mosaic"] == f"mosaic/2026/11/10/{rebuilt}"
+    assert [k for k in catalogue.items() if "20261110T1800Z" in k] == [
+        "mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json"]
+
+
+class Failing(Directory):
+    """A directory that fails to write keys ending in ``fails``."""
+
+    fails = ""
+
+    def put_file(self, local, key, content_type):
+        if self.fails and key.endswith(self.fails):
+            raise OSError("the store failed")
+        super().put_file(local, key, content_type)
+
+    def write_json(self, key, document):
+        if self.fails and key.endswith(self.fails):
+            raise OSError("the store failed")
+        super().write_json(key, document)
+
+
+def test_a_rebuild_that_fails_to_publish_leaves_the_item_and_its_image_as_they_were(tmp_path):
+    import pytest
+
+    store = Failing(tmp_path / "out")
+    catalogue = Catalogue(store)
+    publish(catalogue, tmp_path, SLOT, ["goes-east"])
+    first = (tmp_path / "out/mosaic/2026/11/10/georing_mosaic_20261110T1800Z.tif").read_bytes()
+
+    (tmp_path / "mosaic.tif").write_bytes(b"rebuilt")
+    for fails in (".tif", ".json"):  # the image, or the Item after it
+        store.fails = fails
+        with pytest.raises(OSError):
+            catalogue.publish(SLOT, tmp_path / "mosaic.tif", ["goes-east", "goes-west"], [])
+        item = catalogue.mosaic(SLOT)
+        assert item["properties"]["georing:disks"] == ["goes-east"]
+        assert (tmp_path / "out/mosaic/2026/11/10" / item["assets"]["image"]["href"]).read_bytes() == first
+
+
 def test_the_collection_follows_what_is_removed_from_the_store(tmp_path):
     out = tmp_path / "out"
     catalogue = Catalogue(Directory(out))

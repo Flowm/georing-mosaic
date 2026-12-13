@@ -26,6 +26,9 @@ mosaic/collection.json            the list of every Mosaic
 mosaic/2026/11/11/<id>.tif        a Mosaic, with its Item <id>.json
 ```
 
+A Slot rebuilt for a Disk that came late gets its Mosaic under a new name,
+`<id>_built<time>.tif`; its Item points to it.
+
 Each Item link in `collection.json` carries the Item's `datetime`, so the list
 of Slots can be read from that one file.
 

@@ -32,8 +32,10 @@ product is one reusable file per Slot and needs no service of its own.
 - Transparency lives inside the tiles, never in a separate mask.
 - The bucket must answer cross-origin range requests.
 - A header is good only for the file it was read from. A rebuilt Mosaic
-  replaces its file under the same name, so a client sends `If-Match` with the
-  header's ETag on each tile request and reads the header again on a 412.
+  replaced its file under the same name, so a client was to send `If-Match`
+  with the header's ETag on each tile request and read the header again on a
+  412. Since 2026-12-14 a rebuild writes a file of its own name, which its
+  Item points to (plan, "Catalogue and storage").
 - Zoom 8 is 1.2 times coarser than the finest band directly under each
   satellite (but Meteosat-9, added since, whose 3 km bands it holds at five
   times their detail: ADR 0005). That detail is given up: the Renderings, which keep it, are

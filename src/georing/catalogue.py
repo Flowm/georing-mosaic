@@ -48,11 +48,19 @@ def day_path(slot: datetime) -> str:
     return f"mosaic/{slot:%Y/%m/%d}"
 
 
-def mosaic_item(slot: datetime, disks: list[str], missing: list[str], partial: dict[str, float] | None = None) -> dict:
+def mosaic_item(
+    slot: datetime,
+    disks: list[str],
+    missing: list[str],
+    partial: dict[str, float] | None = None,
+    image: str | None = None,
+    created: datetime | None = None,
+) -> dict:
     """Return the Item of a Mosaic: which Disks it was built from, and whose data they are.
 
     ``partial`` holds the Disks whose Renderings lack part of their disk, and
-    the share each lacks.
+    the share each lacks. ``image`` names the Mosaic's file beside the Item;
+    it defaults to the Item's own name.
     """
     west, south, east, north = WORLD
     return {
@@ -67,19 +75,24 @@ def mosaic_item(slot: datetime, disks: list[str], missing: list[str], partial: d
         "bbox": WORLD,
         "properties": {
             "datetime": _iso(slot),
-            "created": _iso(datetime.now(UTC)),
+            "created": _iso(created or datetime.now(UTC)),
             "georing:disks": disks,
             "georing:missing_disks": missing,
             "georing:partial_disks": partial or {},
             "georing:attribution": attribution(disks, slot.year),
         },
-        "assets": {"image": {"href": f"./{mosaic_id(slot)}.tif", "type": COG, "roles": ["data", "visual"]}},
+        "assets": {"image": {"href": f"./{image or mosaic_id(slot) + '.tif'}", "type": COG, "roles": ["data", "visual"]}},
         "links": [
             {"rel": "root", "href": "../../../../catalog.json", "type": JSON},
             {"rel": "parent", "href": "../../../collection.json", "type": JSON},
             {"rel": "collection", "href": "../../../collection.json", "type": JSON},
         ],
     }
+
+
+def _image_of(item: dict) -> str:
+    """Return the name of the Mosaic's file that ``item`` points to, beside the Item."""
+    return item["assets"]["image"]["href"].removeprefix("./")
 
 
 def _iso(when: datetime) -> str:
@@ -114,9 +127,24 @@ class Catalogue:
     def publish(
         self, slot: datetime, local: Path, disks: list[str], missing: list[str], partial: dict[str, float] | None = None
     ) -> None:
-        """Put the Mosaic of ``slot`` at ``local`` in its place and write its Item beside it (`mosaic_item`)."""
-        self.store.put_file(local, f"{day_path(slot)}/{mosaic_id(slot)}.tif", COG)
-        self.store.write_json(f"{day_path(slot)}/{mosaic_id(slot)}.json", mosaic_item(slot, disks, missing, partial))
+        """Put the Mosaic of ``slot`` at ``local`` in its place and write its Item beside it (`mosaic_item`).
+
+        A first build's image is named after its Item. A rebuild's gets a name
+        of its own, with when it was built: the old Item and the old image stay
+        as they were until the new image is whole, a reader never gets the new
+        file under a name it read the old one by, and a cache in front of the
+        bucket holds nothing under the new name. The old image is left, as
+        every product is, to whatever removes them (plan, "Catalogue and
+        storage"); a reader that read the old Item can still read it.
+        """
+        folder = day_path(slot)
+        previous = self.mosaic(slot)
+        created = datetime.now(UTC)
+        image = f"{mosaic_id(slot)}.tif" if previous is None else f"{mosaic_id(slot)}_built{created:%Y%m%dT%H%M%SZ}.tif"
+        self.store.put_file(local, f"{folder}/{image}", COG)
+        self.store.write_json(
+            f"{folder}/{mosaic_id(slot)}.json", mosaic_item(slot, disks, missing, partial, image, created)
+        )
 
     def index(self) -> dict:
         """Rewrite the Collection, the root and ``latest.json``.
@@ -166,7 +194,7 @@ class Catalogue:
         latest = {
             "slot": newest["properties"]["datetime"],
             "item": items[-1],
-            "mosaic": f"{items[-1].removesuffix('.json')}.tif",
+            "mosaic": f"{items[-1].rsplit('/', 1)[0]}/{_image_of(newest)}",
             "disks": newest["properties"]["georing:disks"],
             "missing_disks": newest["properties"]["georing:missing_disks"],
             "updated": _iso(datetime.now(UTC)),

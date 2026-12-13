@@ -199,9 +199,13 @@ def publish(slot: datetime, disks: list[str], scratch: str, partial: dict[str, f
     Catalogue(cfg.store).publish(slot, Path(f"{scratch}/{mosaic_id(slot)}.tif"), disks, missing, partial)
 
 
-@task(task_run_name="index")
+@task(task_run_name="index", retries=2, retry_delay_seconds=30)
 def index() -> dict:
-    """Rewrite the catalogue's list of Mosaics and ``latest.json``."""
+    """Rewrite the catalogue's list of Mosaics and ``latest.json``.
+
+    Tried three times. If all fail, the Slot is published but not listed
+    until the next build writes the list again, from what is in the store.
+    """
     return Catalogue(settings().store).index()
 
 
