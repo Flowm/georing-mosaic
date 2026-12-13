@@ -1204,6 +1204,21 @@ the high-cloud layer can ignore.
   layer's ramp (sun 4 to 8), the join by night gave Himawari's slanted view
   the ramp and its twilight colour lay across it, a brown band over 90-100E
   on 11-28 12:00. A zoom-7 join takes 63-109 s, as before.
+- The Seam over the Bay of Bengal at 08:00-10:00 (2026-12-14). On the test
+  stack a straight line at 90.6-90.9E, 11-22N (12-11 09:00, 12-12 08:00 and
+  10:00, 12-13 09:00 and 10:00): Meteosat-9's dark sea against Himawari's
+  veil, both views hazy (40 and 65 degrees of penalty at 15N), their ranks
+  12 degrees apart per degree of longitude. Only the side of the view with
+  less penalty widened (by up to 20 degrees of rank), so on Meteosat-9's
+  side Himawari reached 15 degrees of rank, about 1.3 degrees of longitude,
+  and on its own side Meteosat-9 35. Himawari's share on 12-13 09:00 at
+  15N, by the selection's geometry: 0 at 91.0E, 0.24 at 91.5, 0.45 at 92.0;
+  with the view with more penalty reaching as far, as far as both carry 20
+  degrees: 0.05 at 89.5, 0.18 at 90.0, 0.30 at 90.5, 0.39 at 91.0, 0.46 at
+  91.5; east of the Seam line the same. Joined at zoom 6, the Bay's dark
+  sea lifted more than 20 levels: 30.7, 32.1 and 64.1% against 33.7, 34.3
+  and 64.1% (11-28 09:00, 11-24 10:00, 11-17 05:00); over 10-110E within
+  0.6 point.
 - Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
   09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
   of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,

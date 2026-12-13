@@ -65,6 +65,15 @@ selection, the rules by which the join gives each place to a Rendering
   93–99°E at 58–69°S at 11:00–16:00 on 2026-11-29). With it each is a
   gradient over 2–3° of longitude; the lift of dark sea on 12 Slots moved by
   at most 1 point.
+- And as far as both views carry 20° of penalty, the one with more reaches
+  as far as the one with less, so the Seam between two hazy views is as wide
+  on either side; a glinting view still does not feather back into a clean
+  one. Until 2026-12-14 only the side of the view with less penalty
+  widened: over the Bay of Bengal at 08:00–10:00 Himawari's share rose from
+  none to half within about 1° of longitude where it met Meteosat-9's dark
+  sea, a straight line at about 91°E (2026-12-11 to 12-13). Widened on both
+  sides, 0–3 points more of the Bay's dark sea is lifted more than 20
+  levels (2026-11-17 05:00, 11-24 10:00, 11-28 09:00).
 
 The result keeps a neighbour's finer view where it is clear and falls back
 to Meteosat-9 where the neighbour looks through haze, glint or twilight;

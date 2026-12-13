@@ -118,6 +118,20 @@ def test_two_views_that_both_carry_a_penalty_blend_over_a_wider_seam():
     assert 100 < hazy < 200
 
 
+def test_between_two_hazy_views_the_seam_is_as_wide_on_either_side():
+    def share_of_hazier(lead: float) -> float:
+        # The hazier view (65 degrees of penalty) ``lead`` degrees of rank
+        # behind the other (40), or ahead of it where negative.
+        less = layer(0, np.full((1, 1), 50.0, np.float32), penalty=40.0)
+        more = layer(255, np.full((1, 1), 25.0 + lead, np.float32), penalty=65.0)
+        return blend([less, more])[0, 0, 0] / 255
+
+    # As far behind as the other is ahead, it keeps as much as the other does.
+    for lead in (5.0, 15.0, 25.0):
+        assert share_of_hazier(lead) == pytest.approx(1 - share_of_hazier(-lead), abs=0.01)
+    assert 0.05 < share_of_hazier(15.0) < 0.45
+
+
 def test_the_sun_stands_over_the_tropic_of_capricorn_in_december():
     from datetime import datetime
 

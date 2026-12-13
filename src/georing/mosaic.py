@@ -90,7 +90,7 @@ WATER_BLUR_DEG = 0.5
 # a large haze penalty decides who takes a place, not how wide the feather is.
 PENALTY_FEATHER_CAP_DEG = 20.0
 # Where both views carry a penalty, the Seam widens by this much of the
-# smaller one: two hazy views near their limbs under a low sun rank steeply
+# smaller one, and on either side alike (blend): two hazy views near their limbs under a low sun rank steeply
 # against each other, and a 5-degree feather drew a hard line between them
 # (90E over Tibet at 09:00, 89E at 58N at 07:00, 99E at 60S at 13:00 on
 # 2026-11-29). The less certain the choice, the wider the blend.
@@ -297,7 +297,9 @@ def blend(
     satellite of the lowest rank. Where another satellite's rank is within
     ``width`` degrees of that, the two are feathered into each other. Where
     the lowest rank carries more penalty than another, that one reaches
-    ``GLINT_FEATHER`` degrees further per degree of the difference, and each
+    ``GLINT_FEATHER`` degrees further per degree of the difference; where it
+    carries less, the other reaches as far, as far as both carry
+    ``PENALTY_FEATHER_CAP_DEG``. Each
     view's weight drops toward ``GLINT_WEIGHT`` with its penalty, both up to
     ``PENALTY_FEATHER_CAP_DEG`` of it. Every view reaches further by
     ``PENALTY_SHARED_FEATHER`` of the smaller of its penalty and the lowest
@@ -318,8 +320,14 @@ def blend(
     opacity = np.zeros(best.shape, dtype=np.float32)
     weight = np.zeros(best.shape, dtype=np.float32)
     for angle, rgba, rank, penalty in layers:
-        reach = (width + GLINT_FEATHER * np.clip(best_penalty - penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
-                 + PENALTY_SHARED_FEATHER * np.minimum(best_penalty, penalty))
+        shared = np.minimum(best_penalty, penalty)
+        spared = np.clip(best_penalty - penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
+        # A view with more penalty than the lowest rank's reaches as far, as
+        # far as both carry one: a glinting view does not feather back into
+        # a clean one, but two hazy ones blend as far on either side.
+        burdened = (np.clip(penalty - best_penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
+                    * np.minimum(shared / PENALTY_FEATHER_CAP_DEG, 1.0))
+        reach = width + GLINT_FEATHER * (spared + burdened) + PENALTY_SHARED_FEATHER * shared
         w = np.clip((best + reach - rank) / reach, 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w) * np.clip((MAX_VIEW_ZENITH_DEG - angle) / LIMB_FADE_DEG, 1e-3, 1.0)
         w *= 1.0 - (1.0 - GLINT_WEIGHT) * np.minimum(penalty / PENALTY_FEATHER_CAP_DEG, 1.0)
