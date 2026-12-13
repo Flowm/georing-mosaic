@@ -143,6 +143,13 @@ where Meteosat-9 is the one in glint, its glint goes to a clear neighbour.
 - **The selections by day and by night mixed over that ramp**: the slanted
   view's twilight colour lay across all of it, a brown band as wide as the
   ramp (2026-11-28 12:00, 90–100°E).
+- **By night, each view ranked by its infrared pixel** (1 km for MTG-I1,
+  2 km for GOES and Himawari, 3 km for Meteosat-9, as the night layer's
+  clouds are made): Meteosat-9 took the night east of India from Himawari,
+  and its storms went soft, the mean luminance gradient over 75–95°E,
+  20°S–25°N 5.25 against 5.78 (2026-11-17 16:00). SEVIRI's 3 km looks
+  coarser than Himawari's 2 km seen at 60°, more than the pixel sizes say,
+  so the colour pixel ranks by night too.
 - **An offset of 5° and a floor of 55° by day on Meteosat-9's rank**:
   simpler, but a rule for one satellite; the slanted views it handed over
   were not judged by what they saw.

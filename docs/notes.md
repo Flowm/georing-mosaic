@@ -1219,6 +1219,13 @@ the high-cloud layer can ignore.
   sea lifted more than 20 levels: 30.7, 32.1 and 64.1% against 33.7, 34.3
   and 64.1% (11-28 09:00, 11-24 10:00, 11-17 05:00); over 10-110E within
   0.6 point.
+- Ranking by the infrared pixel by night (2026-12-14): 1 km for MTG-I1, 2
+  for GOES and Himawari, 3 for Meteosat-9. Joined at zoom 6 (2026-11-17
+  03:00 and 16:00, 11-28 03:00, without the GOES): at 16:00 Meteosat-9 took
+  75-95E from Himawari and the storms there went soft, the mean luminance
+  gradient 5.78 to 5.25 over 75-95E, 20S-25N and 6.32 to 5.72 over 60-100E,
+  50S-30N. Not adopted: the stripe Himawari's limb draws at the dawn at
+  74-77E (12-13 00:00) is the lesser loss.
 - Views facing a high sun over the sea (2026-12-09): the Bay of Bengal at
   09:00 under a milky veil, MTG-I1 or Himawari at a phase of 95–110°, short
   of the facing ramp. Joined again from stored Renderings (2026-11-17 02:00,
