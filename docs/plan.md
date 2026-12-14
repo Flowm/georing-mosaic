@@ -6,7 +6,7 @@ hour, `georing-slot` builds one from a shell with the same flow,
 `georing-backfill` queues past Slots, and `georing-compare` judges the Recipe
 on the Comparison scenes.
 
-Terms in capitals are defined in `GLOSSARY.md`. Reasons for the five decisions
+Terms in capitals are defined in `GLOSSARY.md`. Reasons for the seven decisions
 that were real trade-offs are in `docs/adr/`; this file does not repeat them.
 What was looked up and measured on the way, such as the data sources, the
 behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
@@ -194,7 +194,7 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   larger of two: from where the satellite actually was during the scan,
   which the Rendering carries in its tags, and from its grid's nominal
   position on the equator. Meteosat-9's inclined orbit takes it up to about
-  8° off the equator; the true position cuts what it did not scan, the
+  9.7° off the equator; the true position cuts what it did not scan, the
   grid's what its grid does not hold. The limit was tuned on
   real images like the Seam. Without Meteosat-9 this opens a gap around 70°E
   poleward of about 45° latitude; with it the gap there begins near 70°.
@@ -241,10 +241,11 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   files exist or the deadline passes, then a render step; then the Mosaic's
   join, encode and publish steps; then one index step. Each step that computes
   runs in a child process of its own (`georing.step`). A step that has not
-  finished after 30 minutes (the slowest, the join, takes about seven on
-  16 cores) is killed, with whatever
-  it started, and counts as failed; a download after five minutes (the
-  slowest takes 80 s), so that a source in trouble holds a Slot's downloads
+  finished after 30 minutes (the slowest, the join, takes four to six and
+  a half) is killed, with whatever
+  it started, and counts as failed; a download after five minutes (most take
+  under 80 s; the Data Store's ran into the limit six times from 2026-12-10
+  to 12-13 and were asked again), so that a source in trouble holds a Slot's downloads
   no more than five minutes past its deadline. In the EUMETSAT outage of 2026-11-17/18
   Slots ran 40 to 48 minutes. A step inherits none of the EUMETSAT and
   bucket credentials and has only those it is handed: the two Meteosat
@@ -312,8 +313,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   Slots an hour.
 - **Renders run one at a time,** in the order their Disks arrive, so a late
   Disk does not hold up the others. Each render uses all eight cores, so two
-  at once would finish no sooner, and the Meteosat render peaks at 21 GB.
-  Meteosat-9's render takes 5 s and 1.5 GB.
+  at once would finish no sooner, and the Meteosat render peaks at 20 to 22 GB.
+  Meteosat-9's render takes 7 to 48 s in the stack.
   On a larger machine the setting `parallel_renders`
   (`GEORING_PARALLEL_RENDERS` in `.env`) runs several at once. The worker
   then uses eight cores for each, as one pool: a render keeps to eight
@@ -468,7 +469,7 @@ reading".
   deadline can come down from 35.
 - **Cross-origin range requests on R2.** Whether a public R2 bucket needs extra
   CORS settings for them is unknown.
-- **Meteosat render memory.** It peaks at 21 GB where the other three peak
+- **Meteosat render memory.** It peaks at 20 to 22 GB where the other three peak
   at 11 to 12 GB, and the cause is not found. With four dask workers it is
   14 GB but takes more than twice as long.
 - **The owner's judgement of the Recipe.** The side-by-side images are in

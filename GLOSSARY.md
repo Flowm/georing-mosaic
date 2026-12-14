@@ -28,7 +28,8 @@ _Avoid_: Scene, scan, granule, image
 The rule that turns a Disk's bands into colour: true colour by day, infrared
 clouds over city lights by night, blended across the terminator. One Recipe
 serves every satellite; for Meteosat-9, which has no blue or green band, it
-looks the day colour up in a table of MTG-I1's.
+looks the day colour up in a table learnt from its neighbours', MTG-I1's
+and Himawari's.
 _Avoid_: Composite (satpy's word for its band recipes: say "satpy composite"
 when that is meant), GeoColor
 

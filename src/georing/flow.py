@@ -37,7 +37,8 @@ POLL = timedelta(minutes=1)
 # Past the hour, a Slot builds without a Disk that has not arrived by then.
 # The measurement behind it is in the notes, under "Arrival times".
 DEADLINE = timedelta(minutes=35)
-# A step that has not finished by then is stopped. The slowest takes five minutes.
+# A step that has not finished by then is stopped. The slowest, the join, takes
+# four to six and a half minutes.
 STEP_TIMEOUT = timedelta(minutes=30)
 # A download that has not finished by then is stopped, and asked for again
 # until the deadline. The slowest takes 80 s; one that hangs on a source in

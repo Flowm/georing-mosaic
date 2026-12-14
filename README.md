@@ -70,7 +70,7 @@ without a Disk that has not arrived by 35 past, and rebuilt when it does.
 
 You need Docker, 8 CPUs, 32 GB of memory and a disk with room to grow: the
 Mosaics in `./out` take up to 10 GB a day, and a build does not start with
-less than 40 GB free. A Slot is about 3 GB of download and takes about 17
+less than 40 GB free. A Slot is about 3 GB of download and takes about 20
 minutes to build.
 
 ```bash
@@ -136,7 +136,7 @@ uv run georing-slot 2026-11-10T18:00 --out out --work work
 uv run georing-compare day night
 ```
 
-A render takes about four minutes on eight cores and peaks at 22 GB, so run
+A render takes three to seven minutes on eight cores and peaks at 22 GB, so run
 one build at a time. Meteosat-9's colour table is remade with
 `georing-fit-colour`; the notes say how.
 

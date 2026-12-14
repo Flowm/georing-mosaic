@@ -33,7 +33,7 @@ Optimized GeoTIFFs and a static STAC catalogue.
 - `out/` and `work/` are local and untracked. Keep `work/comparison/`: it holds
   the Comparison scenes' Disks and their references, and the source of the
   references keeps only some weeks.
-- A render takes four minutes on eight cores and peaks at 22 GB. Run one build
+- A render takes three to seven minutes on eight cores and peaks at 22 GB. Run one build
   at a time, and leave `src/` alone while one runs: every step starts a fresh
   process and imports the code as it is then.
 - Judge a change to the Recipe (`src/georing/satpy`, `src/georing/recipe.py`)

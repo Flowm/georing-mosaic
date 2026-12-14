@@ -1461,6 +1461,14 @@ measured with the four Disks of then unless Meteosat-9 is named:
   238 s each, the join 171 s and the encode 64 s.
 - A render peaks at 10 to 12 GB, Meteosat's at 20 to 22 GB; the join at 5 GB.
   These were measured before the measuring of each step was removed.
+- In the compose stack, with five Disks and best-view selection's
+  penalties, the 48 Slots of 2026-12-12 00:00 to 12-13 23:00 took 19.1 to
+  29.4 minutes, median 19.9; the longest, 12-12 09:00, waited for MTG-I1 until the
+  deadline. Each step, least, median and most: the renders of GOES-East
+  159, 191 and 325 s, GOES-West 242, 290 and 482 s, Himawari 278, 396 and
+  527 s, MTG-I1 209, 330 and 395 s, Meteosat-9 7, 20 and 48 s; the join 253,
+  362 and 377 s; the encode 40 to 46 s. Renders run beside the downloads,
+  so they take longer than alone.
 - A Slot is 2.9 to 3.3 GB of download and a Mosaic of 280 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole

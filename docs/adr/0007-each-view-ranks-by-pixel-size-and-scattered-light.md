@@ -186,8 +186,9 @@ with the rules as they stand on 2026-12-10:
 - Where Meteosat-9's glint core goes to a neighbour seen at 70–76°, both
   views carry a full penalty and blend at their weight floor: a mottled
   edge around the disk, in place of a flat grey one.
-- Joining a Slot takes about a third longer: 380–430 s on the test stack from
-  2026-11-30, against 288–297 s by pixel size alone (11-25 to 11-28). The
+- Joining a Slot took about a third longer: 380–430 s on the test stack from
+  2026-11-30, against 288–297 s by pixel size alone (11-25 to 11-28). From
+  2026-12-12 to 12-13 it took 253–377 s, median 362 s. The
   haze penalty is worked out for every satellite that sees a chunk where the
   sun is up.
 - `docs/coverage/core.js` copies best-view selection (`SELECTION_RULE`,
