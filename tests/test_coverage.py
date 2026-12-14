@@ -26,7 +26,6 @@ SOURCE = CORE.read_text()
         "LIMB_FADE_DEG",
         "GLINT_PENALTY_DEG",
         "GLINT_ANGLE_DEG",
-        "GLINT_FEATHER",
         "GLINT_WEIGHT",
         "HAZE_START",
         "HAZE_DEG_PER_UNIT",

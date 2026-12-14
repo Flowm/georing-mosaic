@@ -83,7 +83,7 @@ band. So:
   Sharpness steps down at its Seams.
 - The join has no satellite-specific numbers: the view angle, one Seam width,
   the limb and the glint penalty, with the feather and weight that go with
-  it (`GLINT_FEATHER`, `GLINT_WEIGHT`). Unlike the glare penalty below, that one
+  it (`GLINT_FEATHER`, since 2026-12-14 a fixed degree per degree, and `GLINT_WEIGHT`). Unlike the glare penalty below, that one
   is half as large, rises over 15° of glint angle and takes no account of
   the view angle, and on the Atlantic at 18:00 it drew no line.
 - The colour table is a file of the Recipe,

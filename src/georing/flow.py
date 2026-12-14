@@ -92,9 +92,8 @@ def _secrets() -> dict[str, str]:
     return _credentials(("EUMETSAT_CONSUMER_KEY", "EUMETSAT_CONSUMER_SECRET"))
 
 
-def _askable(cfg: Settings) -> list[str]:
-    """Return the positions whose source can be asked: without its key the Data Store cannot."""
-    secrets = _secrets()
+def _askable(cfg: Settings, secrets: dict[str, str]) -> list[str]:
+    """Return the positions whose source can be asked with ``secrets``: without its key the Data Store cannot."""
     return [p for p in cfg.satellite_set if secrets or not isinstance(by_position(p), InDataStore)]
 
 
@@ -166,7 +165,7 @@ def city_lights() -> str:
 
 
 @task
-def render(position: str, slot: datetime, scratch: str) -> float:
+def render(position: str, scratch: str) -> float:
     """Render one Disk to a lossless Rendering on scratch.
 
     Returns the share of its disk the Rendering is transparent in
@@ -236,7 +235,7 @@ def late_disks(before: datetime) -> dict[str, list[str]]:
     cfg = settings()
     catalogue = Catalogue(cfg.store)
     secrets = _secrets()
-    askable = _askable(cfg)
+    askable = _askable(cfg, secrets)
     slots = [before - timedelta(hours=h) for h in range(1, LOOK_BACK // timedelta(hours=1) + 1)]
     items = {slot: catalogue.mosaic(slot) for slot in slots}
     oldest = min((slot for slot in slots if items[slot]), default=None)
@@ -389,7 +388,7 @@ def _build(
     while downloads or arrived or rendering:
         while arrived and len(rendering) < cfg.parallel_renders:
             position = arrived.pop(0)
-            started = render.with_options(task_run_name=f"render-{position}").submit(position, slot, str(scratch))
+            started = render.with_options(task_run_name=f"render-{position}").submit(position, str(scratch))
             rendering[started] = position
         finished = next(as_completed([*downloads, *rendering]))
         outcome = finished.result(raise_on_failure=False)
@@ -446,7 +445,7 @@ def backfill(start: datetime, end: datetime | None = None, force: bool = False) 
     """
     cfg = settings()
     catalogue = Catalogue(cfg.store)
-    askable = _askable(cfg)
+    askable = _askable(cfg, _secrets())
     asked = datetime.now(UTC)
     first, last = to_slot(start), to_slot(end) if end else to_slot(None) - timedelta(hours=1)
     if last > to_slot(None):

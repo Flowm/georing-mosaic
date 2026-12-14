@@ -38,10 +38,9 @@ GLINT_PENALTY_DEG = 90.0
 GLINT_ANGLE_DEG = (10.0, 40.0)
 # Where glint moved the Seam it lies in the glint, and a 5-degree feather drew
 # an edge across it. There a neighbour without glint feathers into the glinting
-# view over this many more degrees per degree of penalty, and a view with
+# view one degree further per degree of penalty (blend), and a view with
 # PENALTY_FEATHER_CAP_DEG of penalty or more keeps this much of its weight:
 # the glint fades out instead.
-GLINT_FEATHER = 1.0
 GLINT_WEIGHT = 0.2
 # Where a satellite looks through a long slant of sunlit air, its view counts
 # as more slanted too: the Recipe leaves the light the air scatters into the
@@ -98,11 +97,6 @@ PENALTY_SHARED_FEATHER = 0.25
 # WebP quality of the published Mosaic (ADR 0004).
 QUALITY = 90
 CHUNK = 2048
-
-
-def pixels_across(zoom: int) -> int:
-    """Return the width in pixels of a whole-world image at web zoom level ``zoom``."""
-    return 256 << zoom
 
 
 def view_zenith(
@@ -297,7 +291,7 @@ def blend(
     satellite of the lowest rank. Where another satellite's rank is within
     ``width`` degrees of that, the two are feathered into each other. Where
     the lowest rank carries more penalty than another, that one reaches
-    ``GLINT_FEATHER`` degrees further per degree of the difference; where it
+    a degree further per degree of the difference; where it
     carries less, the other reaches as far, as far as both carry
     ``PENALTY_FEATHER_CAP_DEG``. Each
     view's weight drops toward ``GLINT_WEIGHT`` with its penalty, both up to
@@ -327,7 +321,7 @@ def blend(
         # a clean one, but two hazy ones blend as far on either side.
         burdened = (np.clip(penalty - best_penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
                     * np.minimum(shared / PENALTY_FEATHER_CAP_DEG, 1.0))
-        reach = width + GLINT_FEATHER * (spared + burdened) + PENALTY_SHARED_FEATHER * shared
+        reach = width + (spared + burdened) + PENALTY_SHARED_FEATHER * shared
         w = np.clip((best + reach - rank) / reach, 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w) * np.clip((MAX_VIEW_ZENITH_DEG - angle) / LIMB_FADE_DEG, 1e-3, 1.0)
         w *= 1.0 - (1.0 - GLINT_WEIGHT) * np.minimum(penalty / PENALTY_FEATHER_CAP_DEG, 1.0)
@@ -429,7 +423,7 @@ def join_renderings(
     from rasterio.vrt import WarpedVRT
     from rasterio.windows import Window
 
-    pixels = pixels_across(zoom)
+    pixels = 256 << zoom  # across the whole world at web zoom level ``zoom``
     res = 2 * HALF_WORLD / pixels
     transform = from_origin(-HALF_WORLD, HALF_WORLD, res, res)
     centres = HALF_WORLD - (np.arange(pixels) + 0.5) * res  # also x, negated
@@ -468,7 +462,7 @@ def join_renderings(
         seen = [p for p in renders if zeniths[p].min() < MAX_VIEW_ZENITH_DEG]
         if not seen:
             return window, None
-        ranks = {p: seam_rank(zeniths[p], PIXEL_KM.get(p, 1.0)) for p in seen}
+        ranks = {p: seam_rank(zeniths[p], PIXEL_KM[p]) for p in seen}
         # The join by day's share: by night the penalties take no part. A
         # satellite alone has no Seam to draw.
         day = penalty_weight(sun_up_at(lat, lon, sun)) if len(seen) > 1 else np.ones((1, 1), np.float32)
@@ -481,8 +475,7 @@ def join_renderings(
                 penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1], water=water) for p in seen}
             # How far a Seam reaches here at most (blend).
             most = np.maximum.reduce(list(penalties.values()))
-            reach = (SEAM_WIDTH_DEG + GLINT_FEATHER * np.minimum(most, PENALTY_FEATHER_CAP_DEG)
-                     + PENALTY_SHARED_FEATHER * most)
+            reach = SEAM_WIDTH_DEG + np.minimum(most, PENALTY_FEATHER_CAP_DEG) + PENALTY_SHARED_FEATHER * most
         night_best = np.full((CHUNK, CHUNK), np.inf, dtype=np.float32)
         layers = []
         # Lowest rank first, so that most chunks read one satellite only.

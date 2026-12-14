@@ -8,7 +8,6 @@
   const LIMB_FADE_DEG = 5.0;
   const GLINT_PENALTY_DEG = 90.0;
   const GLINT_ANGLE_DEG = [10.0, 40.0];
-  const GLINT_FEATHER = 1.0;
   const GLINT_WEIGHT = 0.2;
   // haze_penalty's constants (georing.mosaic).
   const HAZE_START = 1.0;
@@ -277,7 +276,7 @@
       const shared = Math.min(bestPenalty, penalty[i]);
       const spared = Math.min(Math.max(bestPenalty - penalty[i], 0), PENALTY_FEATHER_CAP_DEG);
       const burdened = Math.min(Math.max(penalty[i] - bestPenalty, 0), PENALTY_FEATHER_CAP_DEG) * Math.min(shared / PENALTY_FEATHER_CAP_DEG, 1);
-      const reach = SEAM_WIDTH_DEG + GLINT_FEATHER * (spared + burdened) + PENALTY_SHARED_FEATHER * shared;
+      const reach = SEAM_WIDTH_DEG + (spared + burdened) + PENALTY_SHARED_FEATHER * shared;
       let w = Math.min(1, Math.max(0, (best + reach - rank) / reach));
       w = w * w * (3 - 2 * w) * Math.min(1, Math.max(1e-3, (MAX_VIEW_ZENITH_DEG - angle[i]) / LIMB_FADE_DEG));
       w *= 1 - (1 - GLINT_WEIGHT) * Math.min(penalty[i] / PENALTY_FEATHER_CAP_DEG, 1);
