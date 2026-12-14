@@ -109,9 +109,7 @@ def _bucket_objects(s3, sat: InBucket, slot: datetime) -> list[dict]:
     pattern = sat.key_pattern(slot)
     expected = sat.file_ids()
     chosen: dict[tuple[str, ...], dict] = {}
-    for page in s3.get_paginator("list_objects_v2").paginate(
-        Bucket=sat.bucket, Prefix=sat.prefix(slot)
-    ):
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=sat.bucket, Prefix=sat.prefix(slot)):
         for obj in page.get("Contents", []):
             if not (match := pattern.search(obj["Key"])):
                 continue
@@ -147,21 +145,16 @@ def _eumetsat_entries(sat: InDataStore, slot: datetime) -> list[tuple]:
     """Return ``(product, entry)`` for every file of the Disk in the Data Store."""
     import eumdac
 
-    token = eumdac.AccessToken(
-        (os.environ["EUMETSAT_CONSUMER_KEY"], os.environ["EUMETSAT_CONSUMER_SECRET"])
-    )
+    token = eumdac.AccessToken((os.environ["EUMETSAT_CONSUMER_KEY"], os.environ["EUMETSAT_CONSUMER_SECRET"]))
     store = eumdac.DataStore(token)
 
     pattern = re.compile(sat.entries)
     jobs = []
     for collection_id in sat.collections:
-        found = store.get_collection(collection_id).search(
-            dtstart=slot, dtend=slot + timedelta(minutes=10)
-        )
+        found = store.get_collection(collection_id).search(dtstart=slot, dtend=slot + timedelta(minutes=10))
         # The scan that starts on the hour: sensing begins seconds past it.
         products = [
-            p for p in found
-            if slot <= p.sensing_start.replace(tzinfo=slot.tzinfo) < slot + timedelta(minutes=1)
+            p for p in found if slot <= p.sensing_start.replace(tzinfo=slot.tzinfo) < slot + timedelta(minutes=1)
         ]
         # A scan cut short is a PART product, of a few seconds. Of two whole
         # ones the later made is taken: the name says when.

@@ -10,15 +10,22 @@ from georing import render
 
 WORLD = AreaDefinition("world", "", "", "EPSG:4326", 36, 18, (-180, -90, 180, 90))
 DISK = AreaDefinition(
-    "disk", "", "", {"proj": "geos", "lon_0": 0, "h": 35786023, "a": 6378137, "rf": 298.257, "units": "m"},
-    20, 20, (-5.5e6, -5.5e6, 5.5e6, 5.5e6),
+    "disk",
+    "",
+    "",
+    {"proj": "geos", "lon_0": 0, "h": 35786023, "a": 6378137, "rf": 298.257, "units": "m"},
+    20,
+    20,
+    (-5.5e6, -5.5e6, 5.5e6, 5.5e6),
 )
 
 
 def static_image(level: int) -> xr.DataArray:
     return xr.DataArray(
-        np.full((3, 18, 36), level, dtype=np.uint8), dims=("bands", "y", "x"),
-        coords={"bands": ["R", "G", "B"]}, attrs={"name": "_land_water_mask", "area": WORLD},
+        np.full((3, 18, 36), level, dtype=np.uint8),
+        dims=("bands", "y", "x"),
+        coords={"bands": ["R", "G", "B"]},
+        attrs={"name": "_land_water_mask", "area": WORLD},
     )
 
 
@@ -28,8 +35,8 @@ def test_a_static_image_is_warped_onto_a_satellites_grid_in_its_chunks():
     assert out.chunks[1:] == like.chunks
     pixels = out.values
     assert pixels.shape == (3, 20, 20)
-    assert pixels[0, 10, 10] == 100            # below the satellite
-    assert np.isnan(pixels[0, 0, 0])           # off the Earth
+    assert pixels[0, 10, 10] == 100  # below the satellite
+    assert np.isnan(pixels[0, 0, 0])  # off the Earth
 
 
 def test_only_the_known_lines_of_the_libraries_are_kept_quiet(caplog):
@@ -60,7 +67,6 @@ def test_only_the_known_lines_of_the_libraries_are_kept_quiet(caplog):
     assert caplog.messages == ["Something else went wrong"]
 
 
-
 def test_the_lights_are_read_in_the_chunks_the_cloud_layers_will_have(monkeypatch):
     from satpy.modifiers import angles
 
@@ -84,10 +90,12 @@ def test_the_sun_is_worked_out_on_the_coarse_grid_and_stands_for_the_fine_pixels
 
     fine_area = AreaDefinition("f", "", "", DISK.crs, 40, 40, DISK.area_extent)
     when = datetime(2026, 11, 22, 12)
-    coarse = xr.DataArray(da.zeros((20, 20), chunks=10, dtype=np.float32), dims=("y", "x"),
-                          attrs={"area": DISK, "start_time": when})
-    fine = xr.DataArray(da.zeros((40, 40), chunks=20, dtype=np.float32), dims=("y", "x"),
-                        attrs={"area": fine_area, "start_time": when})
+    coarse = xr.DataArray(
+        da.zeros((20, 20), chunks=10, dtype=np.float32), dims=("y", "x"), attrs={"area": DISK, "start_time": when}
+    )
+    fine = xr.DataArray(
+        da.zeros((40, 40), chunks=20, dtype=np.float32), dims=("y", "x"), attrs={"area": fine_area, "start_time": when}
+    )
     sunz = render.sun_zenith(coarse, fine)
     assert sunz.chunks == ((20, 20), (20, 20)) and sunz.dtype == np.float32
     on_coarse = np.degrees(np.arccos(get_cos_sza(coarse).values))
@@ -107,11 +115,21 @@ def test_a_rendering_carries_where_the_satellite_actually_was():
         def values(self):
             return self.bands
 
-    sevir = Band({"orbital_parameters": {"satellite_actual_longitude": np.float32(46.123),
-                                          "satellite_actual_latitude": -6.476, "satellite_actual_altitude": 35784582.8}})
+    sevir = Band(
+        {
+            "orbital_parameters": {
+                "satellite_actual_longitude": np.float32(46.123),
+                "satellite_actual_latitude": -6.476,
+                "satellite_actual_altitude": 35784582.8,
+            }
+        }
+    )
     tags = render.satellite_position_tags(Scene(Band({}), sevir))
-    assert tags == {"GEORING_SATELLITE_LON": "46.1230", "GEORING_SATELLITE_HEIGHT": "35784582.8000",
-                    "GEORING_SATELLITE_LAT": "-6.4760"}
+    assert tags == {
+        "GEORING_SATELLITE_LON": "46.1230",
+        "GEORING_SATELLITE_HEIGHT": "35784582.8000",
+        "GEORING_SATELLITE_LAT": "-6.4760",
+    }
     assert render.satellite_position_tags(Scene(Band({"orbital_parameters": {"projection_longitude": -75.0}}))) == {}
 
 
@@ -124,7 +142,11 @@ def write_rendering(path, alpha):
     half = 0.151872 * height  # the edge of a full disk, in metres of scan angle
     size = alpha.shape[0]
     profile = {
-        "driver": "GTiff", "width": size, "height": size, "count": 4, "dtype": "uint8",
+        "driver": "GTiff",
+        "width": size,
+        "height": size,
+        "count": 4,
+        "dtype": "uint8",
         "crs": f"+proj=geos +lon_0=-75 +h={height} +sweep=x +ellps=GRS80",
         "transform": from_bounds(-half, -half, half, half, size, size),
     }
@@ -144,6 +166,6 @@ def test_a_rendering_that_lacks_part_of_its_disk_says_how_much(tmp_path):
 
     # A quarter of the disk with no value, as in one band of a Disk.
     lacking = whole.copy()
-    lacking[size // 2:, size // 2:] = 0
+    lacking[size // 2 :, size // 2 :] = 0
     write_rendering(tmp_path / "lacking.tif", lacking)
     assert abs(render.missing_share(str(tmp_path / "lacking.tif")) - 0.25) < 0.01

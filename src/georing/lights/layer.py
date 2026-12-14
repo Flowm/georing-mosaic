@@ -71,8 +71,12 @@ def on_grid(image, area, chunks, cache_dir: Path, land_mask: str | None = None):
     current = False
     if path.exists():
         with rasterio.open(path) as ds:
-            current = (ds.shape == area.shape and ds.transform.almost_equals(transform) and ds.crs == area.crs
-                       and ds.tags().get("made_from") == made_from)
+            current = (
+                ds.shape == area.shape
+                and ds.transform.almost_equals(transform)
+                and ds.crs == area.crs
+                and ds.tags().get("made_from") == made_from
+            )
     if not current:
         _warp(source, path, area, transform, made_from, land_mask)
     grid = rioxarray.open_rasterio(path, chunks={"band": -1, "y": chunks[0], "x": chunks[1]})
@@ -130,11 +134,28 @@ def _warp(source: str, path: Path, area, transform, made_from: str, land_mask: s
     upright = from_bounds(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), width, height)
     to_lonlat = Transformer.from_crs(area.crs, "EPSG:4326", always_xy=True)
     mask = rasterio.open(land_mask) if land_mask else None
-    with rasterio.open(source) as src, rasterio.open(
-        part, "w", driver="GTiff", width=width, height=height, count=src.count, dtype=src.dtypes[0],
-        crs=area.crs, transform=transform, nodata=OFF_DISK, tiled=True, blockxsize=512, blockysize=512,
-        compress="ZSTD", zstd_level=1, bigtiff="IF_SAFER", num_threads="ALL_CPUS",
-    ) as dst:
+    with (
+        rasterio.open(source) as src,
+        rasterio.open(
+            part,
+            "w",
+            driver="GTiff",
+            width=width,
+            height=height,
+            count=src.count,
+            dtype=src.dtypes[0],
+            crs=area.crs,
+            transform=transform,
+            nodata=OFF_DISK,
+            tiled=True,
+            blockxsize=512,
+            blockysize=512,
+            compress="ZSTD",
+            zstd_level=1,
+            bigtiff="IF_SAFER",
+            num_threads="ALL_CPUS",
+        ) as dst,
+    ):
         for row in range(0, height, STRIP_ROWS):
             rows = min(STRIP_ROWS, height - row)
             strip = np.full((src.count, rows, width), OFF_DISK, dtype=src.dtypes[0])
@@ -145,16 +166,21 @@ def _warp(source: str, path: Path, area, transform, made_from: str, land_mask: s
             lon, lat = to_lonlat.transform(xs, ys)
             if np.isfinite(lon).any():
                 reproject(
-                    rasterio.band(src, list(range(1, src.count + 1))), strip,
-                    dst_transform=strip_transform, dst_crs=area.crs, dst_nodata=OFF_DISK,
-                    resampling=Resampling.average, init_dest_nodata=True, num_threads=os.cpu_count(),
+                    rasterio.band(src, list(range(1, src.count + 1))),
+                    strip,
+                    dst_transform=strip_transform,
+                    dst_crs=area.crs,
+                    dst_nodata=OFF_DISK,
+                    resampling=Resampling.average,
+                    init_dest_nodata=True,
+                    num_threads=os.cpu_count(),
                     warp_mem_limit=512,
                 )
                 # The sample grid is coarse: a strip a degree short of the edge may reach it.
                 if mask is not None and np.nanmin(np.where(np.isfinite(lat), lat, np.inf)) < SOUTH_EDGE + 1:
                     _land_from_mask(strip, mask, strip_transform, area.crs, to_lonlat)
             into = height - row - rows if flip_y else row
-            dst.write(strip[:, ::-1 if flip_y else 1, ::-1 if flip_x else 1], window=Window(0, into, width, rows))
+            dst.write(strip[:, :: -1 if flip_y else 1, :: -1 if flip_x else 1], window=Window(0, into, width, rows))
         dst.update_tags(made_from=made_from)
     if mask is not None:
         mask.close()
@@ -170,8 +196,15 @@ def _land_from_mask(strip, mask, strip_transform, crs, to_lonlat) -> None:
     rows, width = strip.shape[1:]
     land = np.full((rows, width), 255, dtype=np.uint8)
     reproject(
-        rasterio.band(mask, 1), land, dst_transform=strip_transform, dst_crs=crs, dst_nodata=255,
-        resampling=Resampling.average, init_dest_nodata=True, num_threads=os.cpu_count(), warp_mem_limit=512,
+        rasterio.band(mask, 1),
+        land,
+        dst_transform=strip_transform,
+        dst_crs=crs,
+        dst_nodata=255,
+        resampling=Resampling.average,
+        init_dest_nodata=True,
+        num_threads=os.cpu_count(),
+        warp_mem_limit=512,
     )
     cols, lines = np.meshgrid(np.arange(width) + 0.5, np.arange(rows) + 0.5)
     _, lat = to_lonlat.transform(*(strip_transform @ (cols, lines)))
@@ -205,7 +238,9 @@ def colour_by_radiance(img, xp, red, green, blue, sea=(0, 0, 0), **kwargs):
         for fp, dark in zip((red, green, blue), sea, strict=True)
     ]
     img.data = xr.DataArray(
-        da.stack(bands), dims=data.dims, attrs=data.attrs,
+        da.stack(bands),
+        dims=data.dims,
+        attrs=data.attrs,
         coords={**{k: v for k, v in data.coords.items() if k != "bands"}, "bands": ["R", "G", "B"]},
     )
     return img.data

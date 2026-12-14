@@ -121,9 +121,7 @@ def open_disk(position: str, disk_dir: str):
 
     from georing.satellites import by_position
 
-    files = sorted(
-        str(p) for p in Path(disk_dir).iterdir() if not p.name.startswith(".") and p.suffix != ".part"
-    )
+    files = sorted(str(p) for p in Path(disk_dir).iterdir() if not p.name.startswith(".") and p.suffix != ".part")
     _serialise_netcdf_reads()
     quiet_known_warnings()
     return Scene(filenames=files, reader=by_position(position).reader)

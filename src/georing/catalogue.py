@@ -81,7 +81,9 @@ def mosaic_item(
             "georing:partial_disks": partial or {},
             "georing:attribution": attribution(disks, slot.year),
         },
-        "assets": {"image": {"href": f"./{image or mosaic_id(slot) + '.tif'}", "type": COG, "roles": ["data", "visual"]}},
+        "assets": {
+            "image": {"href": f"./{image or mosaic_id(slot) + '.tif'}", "type": COG, "roles": ["data", "visual"]}
+        },
         "links": [
             {"rel": "root", "href": "../../../../catalog.json", "type": JSON},
             {"rel": "parent", "href": "../../../collection.json", "type": JSON},
@@ -125,7 +127,8 @@ class Catalogue:
     def items(self) -> list[str]:
         """Return the keys of every Item, oldest Slot first."""
         return [
-            key for key in self.store.list("mosaic/")
+            key
+            for key in self.store.list("mosaic/")
             if key.rsplit("/", 1)[-1].startswith("georing_") and key.endswith(".json")
         ]
 
@@ -164,37 +167,47 @@ class Catalogue:
         after that same ``datetime``, so the Items need not be fetched.
         """
         items = self.items()
-        self.store.write_json("mosaic/collection.json", {
-            "type": "Collection",
-            "stac_version": STAC_VERSION,
-            "id": "mosaic",
-            "description": "The satellites' views of one Slot joined on one global grid: "
-                           "Web Mercator, 611 m per pixel.",
-            "license": "other",
-            "extent": {
-                "spatial": {"bbox": [WORLD]},
-                "temporal": {"interval": [[_iso(_slot_of(items[0])), _iso(_slot_of(items[-1]))]]},
+        self.store.write_json(
+            "mosaic/collection.json",
+            {
+                "type": "Collection",
+                "stac_version": STAC_VERSION,
+                "id": "mosaic",
+                "description": "The satellites' views of one Slot joined on one global grid: "
+                "Web Mercator, 611 m per pixel.",
+                "license": "other",
+                "extent": {
+                    "spatial": {"bbox": [WORLD]},
+                    "temporal": {"interval": [[_iso(_slot_of(items[0])), _iso(_slot_of(items[-1]))]]},
+                },
+                "links": [
+                    {"rel": "root", "href": "../catalog.json", "type": JSON},
+                    {"rel": "parent", "href": "../catalog.json", "type": JSON},
+                    *(
+                        {
+                            "rel": "item",
+                            "href": f"./{key.removeprefix('mosaic/')}",
+                            "type": "application/geo+json",
+                            "datetime": _iso(_slot_of(key)),
+                        }
+                        for key in items
+                    ),
+                ],
             },
-            "links": [
-                {"rel": "root", "href": "../catalog.json", "type": JSON},
-                {"rel": "parent", "href": "../catalog.json", "type": JSON},
-                *(
-                    {"rel": "item", "href": f"./{key.removeprefix('mosaic/')}", "type": "application/geo+json",
-                     "datetime": _iso(_slot_of(key))}
-                    for key in items
-                ),
-            ],
-        })
-        self.store.write_json("catalog.json", {
-            "type": "Catalog",
-            "stac_version": STAC_VERSION,
-            "id": "georing",
-            "description": "Hourly colour imagery of the whole Earth from geostationary satellites.",
-            "links": [
-                {"rel": "root", "href": "./catalog.json", "type": JSON},
-                {"rel": "child", "href": "./mosaic/collection.json", "type": JSON},
-            ],
-        })
+        )
+        self.store.write_json(
+            "catalog.json",
+            {
+                "type": "Catalog",
+                "stac_version": STAC_VERSION,
+                "id": "georing",
+                "description": "Hourly colour imagery of the whole Earth from geostationary satellites.",
+                "links": [
+                    {"rel": "root", "href": "./catalog.json", "type": JSON},
+                    {"rel": "child", "href": "./mosaic/collection.json", "type": JSON},
+                ],
+            },
+        )
         newest = self.store.read_json(items[-1])
         latest = {
             "slot": newest["properties"]["datetime"],

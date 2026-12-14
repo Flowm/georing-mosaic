@@ -113,8 +113,7 @@ def view_zenith(
     alike.
     """
     lat_r, sat_r = np.radians(lat)[:, None], np.radians(sat_lat)
-    cos_g = (np.sin(lat_r) * np.sin(sat_r)
-             + np.cos(lat_r) * np.cos(sat_r) * np.cos(np.radians(lon - sat_lon))[None, :])
+    cos_g = np.sin(lat_r) * np.sin(sat_r) + np.cos(lat_r) * np.cos(sat_r) * np.cos(np.radians(lon - sat_lon))[None, :]
     sin_g = np.sqrt(np.clip(1.0 - cos_g * cos_g, 0.0, None))
     ratio = EARTH_RADIUS / (EARTH_RADIUS + sat_height)
     return np.degrees(np.arctan2(sin_g, cos_g - ratio)).astype(np.float32)
@@ -171,7 +170,8 @@ def scattering_angles(lat, lon, sun, sun_up, sat_lon, sat_height, sat_lat=0.0):
     """
     sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)
     sat = (1 + sat_height / EARTH_RADIUS) * np.array(
-        [np.cos(sat_r) * np.cos(sat_l), np.cos(sat_r) * np.sin(sat_l), np.sin(sat_r)])
+        [np.cos(sat_r) * np.cos(sat_l), np.cos(sat_r) * np.sin(sat_l), np.sin(sat_r)]
+    )
     sat_up = _up_dot(lat, lon, sat)
     sun_sat = float(sun @ sat)
     distance = np.sqrt(float(sat @ sat) + 1 - 2 * sat_up)
@@ -211,8 +211,9 @@ def _ramp(values, limits):
     return np.clip((values - limits[0]) / (limits[1] - limits[0]), 0.0, 1.0)
 
 
-def haze_penalty(zenith: np.ndarray, phase: np.ndarray, elevation: np.ndarray,
-                 water: np.ndarray | float = 0.0) -> np.ndarray:
+def haze_penalty(
+    zenith: np.ndarray, phase: np.ndarray, elevation: np.ndarray, water: np.ndarray | float = 0.0
+) -> np.ndarray:
     """Penalty in degrees for sunlit air along the view. All three angles are in degrees."""
     hot = _ramp(phase, HAZE_HOT_SPOT_DEG)
     forward = _ramp(phase, HAZE_FORWARD_DEG)
@@ -221,8 +222,11 @@ def haze_penalty(zenith: np.ndarray, phase: np.ndarray, elevation: np.ndarray,
     shift = HAZE_FACING_WATER_DEG * high * water
     facing = _ramp(phase + shift, HAZE_FACING_DEG) * risen
     slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
-    index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (
-        1 + HAZE_PHASE * high * (hot + forward) + HAZE_FACING * facing)
+    index = (
+        slant
+        / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG)))
+        * (1 + HAZE_PHASE * high * (hot + forward) + HAZE_FACING * facing)
+    )
     haze = HAZE_DEG_PER_UNIT * np.maximum(index - HAZE_START, 0.0)
     return haze.astype(np.float32)
 
@@ -299,8 +303,9 @@ def blend(
         # A view with more penalty than the lowest rank's reaches as far, as
         # far as both carry one: a glinting view does not feather back into
         # a clean one, but two hazy ones blend as far on either side.
-        burdened = (np.clip(penalty - best_penalty, 0.0, PENALTY_FEATHER_CAP_DEG)
-                    * np.minimum(shared / PENALTY_FEATHER_CAP_DEG, 1.0))
+        burdened = np.clip(penalty - best_penalty, 0.0, PENALTY_FEATHER_CAP_DEG) * np.minimum(
+            shared / PENALTY_FEATHER_CAP_DEG, 1.0
+        )
         reach = width + (spared + burdened) + PENALTY_SHARED_FEATHER * shared
         w = np.clip((best + reach - rank) / reach, 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w) * np.clip((MAX_VIEW_ZENITH_DEG - angle) / LIMB_FADE_DEG, 1e-3, 1.0)
@@ -607,9 +612,6 @@ def check_tile_grid(path: str, zoom: int | None = None) -> None:
                 and abs(t.a * ds.width - 2 * HALF_WORLD) < 1e-6 * t.a
                 and abs(t.e + t.a) < 1e-9
             )
-            levels.append(
-                {"factor": factor, "pixels": ds.width, "aligned": bool(aligned)}
-            )
+            levels.append({"factor": factor, "pixels": ds.width, "aligned": bool(aligned)})
     if not all(level["aligned"] for level in levels) or levels[-1]["pixels"] != TILE:
         raise RuntimeError(f"{path}: tiles are not aligned to the web tile grid: {levels}")
-

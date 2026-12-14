@@ -40,7 +40,7 @@ class FakeS3:
     def paginate(self, Bucket, Prefix):
         keys = sorted(k for b, k in self.objects if b == Bucket and k.startswith(Prefix))
         # Two keys to a page, and an empty page as S3 sends for no match.
-        return [{"Contents": [{"Key": k} for k in keys[i:i + 2]]} for i in range(0, len(keys), 2)] or [{}]
+        return [{"Contents": [{"Key": k} for k in keys[i : i + 2]]} for i in range(0, len(keys), 2)] or [{}]
 
 
 @pytest.fixture(params=["directory", "bucket"])
@@ -81,8 +81,9 @@ def test_a_catalogue_reads_back_what_it_published(store, tmp_path):
     assert catalogue.mosaic(SLOT)["properties"]["georing:disks"] == ["goes-east", "himawari"]
     assert catalogue.items() == ["mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json"]
     assert store.read_json("latest.json")["mosaic"] == "mosaic/2026/11/10/georing_mosaic_20261110T1800Z.tif"
-    assert [link["href"] for link in store.read_json("mosaic/collection.json")["links"]
-            if link["rel"] == "item"] == ["./2026/11/10/georing_mosaic_20261110T1800Z.json"]
+    assert [link["href"] for link in store.read_json("mosaic/collection.json")["links"] if link["rel"] == "item"] == [
+        "./2026/11/10/georing_mosaic_20261110T1800Z.json"
+    ]
 
 
 def test_a_bucket_marks_documents_as_never_fresh(tmp_path):

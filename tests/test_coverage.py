@@ -61,7 +61,9 @@ def test_the_page_puts_goes_where_the_join_does():
     for position, grid in (("goes-west", -137.0), ("goes-east", -75.0)):
         entry = re.search(rf'position: "{position}".*?grid: \[([^,]+), (\d+)\], actual: (\w+)', SOURCE)
         assert entry and float(entry.group(1)) == grid and entry.group(3) == "null"
-        assert mosaic.positions_from({"lon_0": grid, "h": float(entry.group(2))}, {}) == [(grid, float(entry.group(2)), 0.0)]
+        assert mosaic.positions_from({"lon_0": grid, "h": float(entry.group(2))}, {}) == [
+            (grid, float(entry.group(2)), 0.0)
+        ]
 
 
 def test_the_page_ranks_each_satellite_by_its_pixel_as_the_join_does():
@@ -109,7 +111,10 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     points += [[float(lat[k]), float(lon[k]), 1.0] for k in twilight]
     run = subprocess.run(
         ["node", "-e", HARNESS, str(CORE), when],
-        input=json.dumps(points), capture_output=True, text=True, check=True,
+        input=json.dumps(points),
+        capture_output=True,
+        text=True,
+        check=True,
     )
     page = json.loads(run.stdout)
     np.testing.assert_allclose(page["sun"], sun, atol=1e-9)
@@ -120,9 +125,21 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
         angles = [float(mosaic.view_angle(la, lo, pos)[0, 0]) for pos in positions]
         sun_up = mosaic._up_dot(la, lo, sun)
         elevation = np.degrees(np.arcsin(sun_up.clip(-1, 1)))
-        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, sun_up, elevation, pos[-1],
-                                               water=np.full((1, 1), water, np.float32))[0, 0])
-                     for a, pos in zip(angles, positions, strict=True)]
+        penalties = [
+            float(
+                mosaic.view_penalty(
+                    la,
+                    lo,
+                    np.full((1, 1), a, np.float32),
+                    sun,
+                    sun_up,
+                    elevation,
+                    pos[-1],
+                    water=np.full((1, 1), water, np.float32),
+                )[0, 0]
+            )
+            for a, pos in zip(angles, positions, strict=True)
+        ]
         np.testing.assert_allclose(row["angle"], angles, atol=1e-3)
         # The join works in float32; the haze index divides by the sine of a low sun.
         np.testing.assert_allclose(row["penalty"], penalties, atol=1e-3, rtol=1e-3)
@@ -150,8 +167,8 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
 def test_cursor_reports_the_selection_in_use():
     # Run the page's actual readout against the same core as the map.
     script = CORE.with_name("index.html").read_text()
-    readout = script[script.index("  function updateReadout()"):script.index("  // ----- update loop")]
-    helpers = script[script.index("  const fmtLat"):script.index("  function buildChips")]
+    readout = script[script.index("  function updateReadout()") : script.index("  // ----- update loop")]
+    helpers = script[script.index("  const fmtLat") : script.index("  function buildChips")]
     setup = """
 const C = require(process.argv[1]), SATS = C.SATELLITES, N = SATS.length, RAD = Math.PI / 180;
 const state = {cursor: {lat: 0, lon: 60}, enabled: SATS.map(() => true), glint: true, band: 'red'};
@@ -169,8 +186,9 @@ state.cursor.lon = 0;
 updateReadout();
 console.log(JSON.stringify({night, fields}));
 """
-    run = subprocess.run(["node", "-e", setup + helpers + readout + check, str(CORE)],
-                         capture_output=True, text=True, check=True)
+    run = subprocess.run(
+        ["node", "-e", setup + helpers + readout + check, str(CORE)], capture_output=True, text=True, check=True
+    )
     data = json.loads(run.stdout)
     assert "68.1°</td><td></td><td></td><td>68.1°" in data["night"]
     assert data["fields"]["pixelRankLabel"]["textContent"] == "Night rank"

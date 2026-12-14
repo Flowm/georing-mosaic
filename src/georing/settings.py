@@ -71,7 +71,8 @@ class Settings(BaseSettings):
 
         key, secret = self.s3_access_key_id, self.s3_secret_access_key
         return open_store(
-            self.output_url, endpoint_url=self.s3_endpoint_url,
+            self.output_url,
+            endpoint_url=self.s3_endpoint_url,
             access_key_id=key and key.get_secret_value(),
             secret_access_key=secret and secret.get_secret_value(),
         )

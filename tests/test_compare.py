@@ -5,8 +5,7 @@ from georing.compare import COMPARISON_SCENES, merge_report, select, worst_chann
 
 def test_a_run_of_some_scenes_keeps_the_figures_of_the_others(tmp_path):
     path = tmp_path / "difference.json"
-    merge_report(path, {"day": {"mean_abs_difference": [1, 2, 3]},
-                        "night": {"mean_abs_difference": [9, 9, 9]}})
+    merge_report(path, {"day": {"mean_abs_difference": [1, 2, 3]}, "night": {"mean_abs_difference": [9, 9, 9]}})
     merge_report(path, {"night": {"mean_abs_difference": [4, 5, 6]}})
     assert json.loads(path.read_text()) == {
         "day": {"mean_abs_difference": [1, 2, 3]},

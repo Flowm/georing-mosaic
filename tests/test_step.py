@@ -42,6 +42,5 @@ def test_a_step_inherits_no_credential_and_gets_the_ones_it_is_handed(monkeypatc
     monkeypatch.setenv("GEORING_S3_SECRET_ACCESS_KEY", "inherited")
     for name in ("EUMETSAT_CONSUMER_SECRET", "GEORING_S3_SECRET_ACCESS_KEY"):
         assert run_step("read", "os:getenv", {}, 1, key=name, default="absent") == "absent"
-    handed = run_step("read", "os:getenv", {"EUMETSAT_CONSUMER_SECRET": "handed"}, 1,
-                      key="EUMETSAT_CONSUMER_SECRET")
+    handed = run_step("read", "os:getenv", {"EUMETSAT_CONSUMER_SECRET": "handed"}, 1, key="EUMETSAT_CONSUMER_SECRET")
     assert handed == "handed"

@@ -26,8 +26,12 @@ SCRATCH_NEEDED_GB = 40
 # Credentials a step does not inherit. It has one only when it is handed it,
 # as Meteosat's download is the EUMETSAT key.
 SECRETS = (
-    "EUMETSAT_CONSUMER_KEY", "EUMETSAT_CONSUMER_SECRET", "EARTHDATA_USERNAME", "EARTHDATA_PASSWORD",
-    "GEORING_S3_ACCESS_KEY_ID", "GEORING_S3_SECRET_ACCESS_KEY",
+    "EUMETSAT_CONSUMER_KEY",
+    "EUMETSAT_CONSUMER_SECRET",
+    "EARTHDATA_USERNAME",
+    "EARTHDATA_PASSWORD",
+    "GEORING_S3_ACCESS_KEY_ID",
+    "GEORING_S3_SECRET_ACCESS_KEY",
 )
 
 
@@ -69,7 +73,8 @@ def run_step(step: str, target: str, env: dict[str, str], cores: int, timeout_s:
         # whatever it started, such as the unpacking of Himawari's segments.
         child = subprocess.Popen(
             [sys.executable, "-m", "georing.step", target, str(args), str(result), str(cores)],
-            env={**inherited, **env}, start_new_session=True,
+            env={**inherited, **env},
+            start_new_session=True,
         )
         try:
             code = child.wait(timeout_s)

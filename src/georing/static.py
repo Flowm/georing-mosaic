@@ -65,9 +65,7 @@ def fetch_static(static_dir: str) -> None:
         download_luts(aerosol_types=["rayleigh_only"])
         download_rsr()
         done.touch()
-    config.write_text(
-        f"rsr_dir: {rsr}\nrayleigh_dir: {rayleigh}\ndownload_from_internet: False\n"
-    )
+    config.write_text(f"rsr_dir: {rsr}\nrayleigh_dir: {rayleigh}\ndownload_from_internet: False\n")
 
 
 def main(argv: list[str] | None = None) -> int:

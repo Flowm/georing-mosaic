@@ -41,8 +41,10 @@ def test_a_satellite_off_the_equator_sees_the_far_side_more_slantwise():
     below = view_zenith(np.array([-6.5]), np.array([46.1]), 46.1, HEIGHT, sat_lat=-6.5)
     assert below[0, 0] == pytest.approx(0, abs=1e-3)
     north = np.array([70.0])
-    assert (view_zenith(north, np.array([46.1]), 46.1, HEIGHT, sat_lat=-6.5)[0, 0]
-            > view_zenith(north, np.array([46.1]), 46.1, HEIGHT)[0, 0] + 5)
+    assert (
+        view_zenith(north, np.array([46.1]), 46.1, HEIGHT, sat_lat=-6.5)[0, 0]
+        > view_zenith(north, np.array([46.1]), 46.1, HEIGHT)[0, 0] + 5
+    )
 
 
 def test_a_3_km_pixel_ranks_as_a_1_km_one_seen_as_large():
@@ -56,10 +58,12 @@ def test_a_3_km_pixel_ranks_as_a_1_km_one_seen_as_large():
 def test_blend_takes_the_steeper_view_and_feathers_only_at_the_seam():
     lon = np.array([-110.0, (EAST + WEST) / 2, -102.0])
     lat = np.array([0.0])
-    out = blend([
-        layer(200, view_zenith(lat, lon, EAST, HEIGHT)),
-        layer(100, view_zenith(lat, lon, WEST, HEIGHT)),
-    ])
+    out = blend(
+        [
+            layer(200, view_zenith(lat, lon, EAST, HEIGHT)),
+            layer(100, view_zenith(lat, lon, WEST, HEIGHT)),
+        ]
+    )
     assert out[0, 0].tolist() == [100, 150, 200]
     assert out[3, 0].tolist() == [255, 255, 255]
 
@@ -185,8 +189,9 @@ def test_the_penalties_hold_wherever_the_recipe_shows_its_day_layer():
     from georing.mosaic import PENALTY_SUN_ZENITH_DEG, penalty_weight
 
     # The TwilightCompositor's blend: the day layer comes in at a sun zenith of lim_high.
-    recipe = yaml.safe_load((files("georing") / "satpy" / "composites" / "visir.yaml").read_text().replace(
-        "!!python/name:", ""))["composites"]["georing"]
+    recipe = yaml.safe_load(
+        (files("georing") / "satpy" / "composites" / "visir.yaml").read_text().replace("!!python/name:", "")
+    )["composites"]["georing"]
     assert PENALTY_SUN_ZENITH_DEG[1] == recipe["lim_high"]
     weight = penalty_weight(np.sin(np.radians([1.9, 3.0, 4.1])))
     assert weight[0] == 0.0 and 0.0 < weight[1] < 1.0 and weight[2] == 1.0
@@ -227,16 +232,34 @@ def test_the_water_share_is_blurred_across_the_coast(tmp_path):
     mask = np.zeros((180, 360), dtype=np.uint8)
     mask[:, :180] = 100  # land west of 0 E, sea east of it
     path = tmp_path / "mask.tif"
-    with rasterio.open(path, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
-                       crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=360,
+        height=180,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(-180, 90, 1, 1),
+    ) as dst:
         dst.write(mask, 1)
     share = water_share(str(path))
     water = water_at(share, np.array([0.0]), np.array([-90.0, -0.05, 0.05, 90.0]))[0]
     assert water[0] == pytest.approx(0, abs=1e-3) and water[3] == pytest.approx(1, abs=1e-3)
     assert 0.2 < water[1] < 0.5 < water[2] < 0.8
 
-    with rasterio.open(tmp_path / "half.tif", "w", driver="GTiff", width=180, height=180, count=1,
-                       dtype="uint8", crs="EPSG:4326", transform=from_origin(0, 90, 1, 1)) as dst:
+    with rasterio.open(
+        tmp_path / "half.tif",
+        "w",
+        driver="GTiff",
+        width=180,
+        height=180,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(0, 90, 1, 1),
+    ) as dst:
         dst.write(mask[:, 180:], 1)
     with pytest.raises(ValueError, match="does not span the world"):
         water_share(str(tmp_path / "half.tif"))
@@ -259,8 +282,17 @@ def write_render(path, lon_0: float, red: int, tags: dict | None = None) -> str:
     crs = {"proj": "geos", "lon_0": lon_0, "h": HEIGHT, "a": 6378137, "b": 6356752.3, "sweep": "x", "units": "m"}
     rgba = np.zeros((4, 220, 220), dtype=np.uint8)
     rgba[0], rgba[3] = red, 255
-    with rasterio.open(path, "w", driver="GTiff", width=220, height=220, count=4, dtype="uint8",
-                       crs=crs, transform=from_origin(-5.5e6, 5.5e6, 50e3, 50e3)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=220,
+        height=220,
+        count=4,
+        dtype="uint8",
+        crs=crs,
+        transform=from_origin(-5.5e6, 5.5e6, 50e3, 50e3),
+    ) as dst:
         dst.write(rgba)
         dst.update_tags(**(tags or {}))
     return str(path)
@@ -292,13 +324,13 @@ def test_two_disks_are_joined_at_their_seam_and_published_on_the_web_tile_grid(t
         assert pixel(src, EAST) == [200, 0, 0, 255]
         assert pixel(src, WEST) == [100, 0, 0, 255]
         seam = pixel(src, (EAST + WEST) / 2)
-        assert 140 <= seam[0] <= 160 and seam[3] == 255      # feathered
-        assert pixel(src, -112.0)[0] == 100                  # outside the Seam, the steeper view alone
-        assert pixel(src, 60.0)[3] == 0                      # no satellite sees India
-        assert pixel(src, EAST, 84.0)[3] == 0                # beyond the limb
+        assert 140 <= seam[0] <= 160 and seam[3] == 255  # feathered
+        assert pixel(src, -112.0)[0] == 100  # outside the Seam, the steeper view alone
+        assert pixel(src, 60.0)[3] == 0  # no satellite sees India
+        assert pixel(src, EAST, 84.0)[3] == 0  # beyond the limb
 
     published = str(tmp_path / "mosaic.tif")
-    encode_mosaic(joined, published, threads=2, zoom=3)     # checks its own tile layout
+    encode_mosaic(joined, published, threads=2, zoom=3)  # checks its own tile layout
 
     with rasterio.open(published) as src:
         assert [src.width, *(src.width // f for f in src.overviews(1))] == [2048, 1024, 512]
@@ -344,8 +376,17 @@ def test_by_day_the_join_reads_the_sea_from_the_land_mask(tmp_path):
     red = {}
     for name, value in (("land", 100), ("sea", 0)):
         mask = str(tmp_path / f"{name}.tif")
-        with rasterio.open(mask, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
-                           crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+        with rasterio.open(
+            mask,
+            "w",
+            driver="GTiff",
+            width=360,
+            height=180,
+            count=1,
+            dtype="uint8",
+            crs="EPSG:4326",
+            transform=from_origin(-180, 90, 1, 1),
+        ) as dst:
             dst.write(np.full((1, 180, 360), value, dtype=np.uint8))
         joined = str(tmp_path / f"joined-{name}.tif")
         join_renderings(renders, joined, slot="2026-03-20T05:00:00+00:00", threads=2, zoom=3, land_mask=mask)
@@ -365,8 +406,17 @@ def test_by_night_the_join_ranks_by_pixel_size_alone(tmp_path):
         "meteosat-iodc": write_render(tmp_path / "iodc.tif", 45.5, 100),
     }
     mask = str(tmp_path / "sea.tif")
-    with rasterio.open(mask, "w", driver="GTiff", width=360, height=180, count=1, dtype="uint8",
-                       crs="EPSG:4326", transform=from_origin(-180, 90, 1, 1)) as dst:
+    with rasterio.open(
+        mask,
+        "w",
+        driver="GTiff",
+        width=360,
+        height=180,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(-180, 90, 1, 1),
+    ) as dst:
         dst.write(np.zeros((1, 180, 360), dtype=np.uint8))
     # The sea at 32 E that Meteosat-9 takes at 05:00 (above) is MTG-I1's at
     # 03:00, the sun 15 degrees below the horizon: its 1 km pixel is finer.
@@ -382,7 +432,9 @@ def test_a_position_is_taken_from_the_tags_only_if_all_three_are_there():
     grid = {"lon_0": 45.5, "h": HEIGHT}
     tags = {"GEORING_SATELLITE_LON": "46.1", "GEORING_SATELLITE_HEIGHT": "35785831", "GEORING_SATELLITE_LAT": "-8.5"}
     assert positions_from(grid, tags) == [(45.5, HEIGHT, 0.0), (46.1, 35785831.0, -8.5)]
-    assert positions_from(grid, {k: v for k, v in tags.items() if k != "GEORING_SATELLITE_LAT"}) == [(45.5, HEIGHT, 0.0)]
+    assert positions_from(grid, {k: v for k, v in tags.items() if k != "GEORING_SATELLITE_LAT"}) == [
+        (45.5, HEIGHT, 0.0)
+    ]
 
 
 @pytest.mark.parametrize("shift_px, aligned", [(0, True), (1, False)])
@@ -394,9 +446,20 @@ def test_a_mosaic_off_the_web_tile_grid_is_refused(tmp_path, shift_px, aligned):
 
     size = 2 * HALF_WORLD / TILE
     path = str(tmp_path / "level0.tif")
-    with rasterio.open(path, "w", driver="GTiff", width=TILE, height=TILE, count=1, dtype="uint8",
-                       crs="EPSG:3857", tiled=True, blockxsize=TILE, blockysize=TILE,
-                       transform=from_origin(-HALF_WORLD + shift_px * size, HALF_WORLD, size, size)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=TILE,
+        height=TILE,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:3857",
+        tiled=True,
+        blockxsize=TILE,
+        blockysize=TILE,
+        transform=from_origin(-HALF_WORLD + shift_px * size, HALF_WORLD, size, size),
+    ) as dst:
         dst.write(np.zeros((1, TILE, TILE), np.uint8))
     if aligned:
         check_tile_grid(path)
@@ -411,8 +474,12 @@ def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):
     from georing.mosaic import join_renderings, satellite_positions
 
     at_equator = write_render(tmp_path / "nominal.tif", 45.5, 100)
-    south = write_render(tmp_path / "south.tif", 45.5, 100, tags={
-        "GEORING_SATELLITE_LON": "45.5", "GEORING_SATELLITE_HEIGHT": str(HEIGHT), "GEORING_SATELLITE_LAT": "-10"})
+    south = write_render(
+        tmp_path / "south.tif",
+        45.5,
+        100,
+        tags={"GEORING_SATELLITE_LON": "45.5", "GEORING_SATELLITE_HEIGHT": str(HEIGHT), "GEORING_SATELLITE_LAT": "-10"},
+    )
     assert satellite_positions(at_equator) == [(45.5, HEIGHT, 0.0)]
     assert satellite_positions(south) == [(45.5, HEIGHT, 0.0), (45.5, HEIGHT, -10.0)]
     for path, far_north_seen in ((at_equator, True), (south, False)):
@@ -436,9 +503,20 @@ def test_a_mosaic_cannot_skip_a_web_tile_level(tmp_path):
     path = tmp_path / "skipped.tif"
     width = TILE * 4
     size = 2 * HALF_WORLD / width
-    with rasterio.open(path, "w", driver="GTiff", width=width, height=width, count=1, dtype="uint8",
-                       crs="EPSG:3857", tiled=True, blockxsize=TILE, blockysize=TILE,
-                       transform=from_origin(-HALF_WORLD, HALF_WORLD, size, size)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=width,
+        height=width,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:3857",
+        tiled=True,
+        blockxsize=TILE,
+        blockysize=TILE,
+        transform=from_origin(-HALF_WORLD, HALF_WORLD, size, size),
+    ) as dst:
         dst.build_overviews([4])
     with pytest.raises(RuntimeError, match="overview factors"):
         check_tile_grid(path)
@@ -487,8 +565,19 @@ def test_reduced_join_reads_a_full_size_rendering(tmp_path):
     path = tmp_path / "himawari.tif"
     crs = {"proj": "geos", "lon_0": 140.7, "h": HEIGHT, "a": 6378137, "b": 6356752.3, "sweep": "y", "units": "m"}
     # A full-size but sparse Disk. Only the patch at 85 E, 5 S takes space.
-    with rasterio.open(path, "w", driver="GTiff", width=22000, height=22000, count=4, dtype="uint8",
-                       tiled=True, sparse_ok=True, crs=crs, transform=from_origin(-5.5e6, 5.5e6, 500, 500)) as disk:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=22000,
+        height=22000,
+        count=4,
+        dtype="uint8",
+        tiled=True,
+        sparse_ok=True,
+        crs=crs,
+        transform=from_origin(-5.5e6, 5.5e6, 500, 500),
+    ) as disk:
         x, y = Transformer.from_crs("EPSG:4326", disk.crs, always_xy=True).transform(85, -5)
         row, col = disk.index(x, y)
         disk.write(np.full((4, 256, 256), 255, np.uint8), window=Window(col - 128, row - 128, 256, 256))

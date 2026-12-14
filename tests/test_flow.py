@@ -203,7 +203,8 @@ def test_a_late_disk_rebuilds_the_slot_from_all_its_disks(steps, tmp_path):
 
     assert result["built"] and result["disks"] == ALL
     assert sorted(steps["steps"]) == sorted(
-        [f"{step} {p}" for p in ALL for step in ("download", "render")] + ["mosaic join", "mosaic encode"])
+        [f"{step} {p}" for p in ALL for step in ("download", "render")] + ["mosaic join", "mosaic encode"]
+    )
 
 
 def test_a_rebuild_that_adds_no_disk_leaves_the_mosaic_as_it_is(steps, tmp_path):
@@ -211,11 +212,12 @@ def test_a_rebuild_that_adds_no_disk_leaves_the_mosaic_as_it_is(steps, tmp_path)
     flow.build_slot(SLOT)
     steps["steps"].clear()
 
-    result = flow.build_slot(SLOT)       # Meteosat is still not there
+    result = flow.build_slot(SLOT)  # Meteosat is still not there
 
     assert result["built"] is False and result["disks"] == ["goes-east", "goes-west", "himawari", "meteosat-iodc"]
     # Only the lacking Disk is asked for: nothing else is downloaded or rendered.
     assert steps["steps"] == ["download meteosat-0"]
+
 
 def test_a_slot_with_no_disk_at_all_fails(steps):
     steps["unavailable"] = set(ALL)
@@ -252,7 +254,7 @@ def test_a_backfill_skips_a_slot_that_only_lacks_a_disk_nobody_can_ask_for(steps
     steps["unavailable"] = {"meteosat-0"}
     flow.build_slot(newest)
 
-    monkeypatch.setattr(flow, "_secrets", dict)              # no EUMETSAT key
+    monkeypatch.setattr(flow, "_secrets", dict)  # no EUMETSAT key
     assert flow.backfill(newest) == []
     monkeypatch.setattr(flow, "_secrets", lambda: {"EUMETSAT_CONSUMER_KEY": "k", "EUMETSAT_CONSUMER_SECRET": "s"})
     assert flow.backfill(newest) == [flow.stamp(newest)]
@@ -260,9 +262,9 @@ def test_a_backfill_skips_a_slot_that_only_lacks_a_disk_nobody_can_ask_for(steps
 
 def test_backfill_queues_the_slots_that_are_not_done_newest_first(steps, queued):
     newest = flow.to_slot(None) - timedelta(hours=1)
-    flow.build_slot(newest - timedelta(hours=1))                 # done
+    flow.build_slot(newest - timedelta(hours=1))  # done
     steps["unavailable"] = {"himawari"}
-    flow.build_slot(newest - timedelta(hours=2))                 # built without a Disk
+    flow.build_slot(newest - timedelta(hours=2))  # built without a Disk
 
     asked = flow.backfill(newest - timedelta(hours=3))
 
@@ -282,6 +284,7 @@ def run_name(state) -> str:
 def test_the_flow_and_each_run_are_named_after_the_project_and_the_slot(steps):
     assert flow.build_slot.name == "georing-slot"
     assert run_name(flow.build_slot(SLOT, return_state=True)) == "georing-slot-20261110T1800Z"
+
 
 def test_a_run_builds_the_hour_it_was_scheduled_in_however_late_it_starts(steps, monkeypatch):
     monkeypatch.setenv("PREFECT__RUNTIME__FLOW_RUN__SCHEDULED_START_TIME", "2026-11-10T18:10:00+00:00")
@@ -368,7 +371,8 @@ def test_the_eumetsat_key_is_all_that_is_taken_from_the_env_file(tmp_path, monke
     monkeypatch.delenv("EUMETSAT_CONSUMER_KEY", raising=False)
     monkeypatch.delenv("EUMETSAT_CONSUMER_SECRET", raising=False)
     (tmp_path / ".env").write_text(
-        "EUMETSAT_CONSUMER_KEY=key\nEUMETSAT_CONSUMER_SECRET=secret\nGEORING_S3_SECRET_ACCESS_KEY=bucket\n")
+        "EUMETSAT_CONSUMER_KEY=key\nEUMETSAT_CONSUMER_SECRET=secret\nGEORING_S3_SECRET_ACCESS_KEY=bucket\n"
+    )
     assert flow._secrets() == {"EUMETSAT_CONSUMER_KEY": "key", "EUMETSAT_CONSUMER_SECRET": "secret"}
     (tmp_path / ".env").write_text("EUMETSAT_CONSUMER_KEY=key\nEUMETSAT_CONSUMER_SECRET=\n")
     assert flow._secrets() == {}
@@ -436,11 +440,11 @@ def at(hour: int) -> datetime:
 
 
 def test_the_run_of_the_hour_queues_slots_that_lack_a_disk_or_were_never_built(steps, queued, hourly):
-    flow.build_slot(at(15))                                      # done
+    flow.build_slot(at(15))  # done
     steps["unavailable"] = {"himawari"}
-    flow.build_slot(at(17))                                      # built without a Disk
+    flow.build_slot(at(17))  # built without a Disk
     steps["unavailable"] = set()
-    assert queued == []                                          # a run for a named Slot does not look back
+    assert queued == []  # a run for a named Slot does not look back
 
     flow.build_slot()
 
@@ -448,8 +452,10 @@ def test_the_run_of_the_hour_queues_slots_that_lack_a_disk_or_were_never_built(s
     assert rebuilds == {
         at(17).isoformat(): "rebuild-20261110T1700Z-himawari-20261110T1800Z",
         # 16:00 has no Mosaic, and an older one exists: its run failed.
-        at(16).isoformat(): "rebuild-20261110T1600Z-goes-east+goes-west+himawari+meteosat-0+meteosat-iodc-20261110T1800Z",
-    }                                                            # nothing before 15:00, the oldest Mosaic
+        at(
+            16
+        ).isoformat(): "rebuild-20261110T1600Z-goes-east+goes-west+himawari+meteosat-0+meteosat-iodc-20261110T1800Z",
+    }  # nothing before 15:00, the oldest Mosaic
     assert {c["work_queue_name"] for c in queued} == {"catch-up"}
     assert {c["as_subflow"] for c in queued} == {False}  # cancelling this run leaves them queued
     assert sorted(c["flow_run_name"] for c in queued) == ["georing-slot-20261110T1600Z", "georing-slot-20261110T1700Z"]
@@ -457,7 +463,7 @@ def test_the_run_of_the_hour_queues_slots_that_lack_a_disk_or_were_never_built(s
 
 def test_with_rebuilds_turned_off_the_run_of_the_hour_does_not_look_back(steps, queued, hourly, monkeypatch):
     steps["unavailable"] = {"himawari"}
-    flow.build_slot(at(17))                                      # built without a Disk
+    flow.build_slot(at(17))  # built without a Disk
     steps["unavailable"] = set()
     monkeypatch.setenv("GEORING_REBUILD_LATE", "false")
     settings.cache_clear()
@@ -498,7 +504,9 @@ def test_a_slot_that_was_never_built_is_made_up_for_six_hours_only(steps, queued
     assert sorted(c["slot"] for c in queued) == [at(hour).isoformat() for hour in range(12, 18)]
 
 
-def test_a_rebuild_is_queued_once_every_six_hours_however_often_the_run_of_the_hour_looks(steps, queued, hourly, monkeypatch):
+def test_a_rebuild_is_queued_once_every_six_hours_however_often_the_run_of_the_hour_looks(
+    steps, queued, hourly, monkeypatch
+):
     steps["unavailable"] = {"himawari"}
     flow.build_slot(at(11))
     steps["unavailable"] = set()
@@ -510,6 +518,7 @@ def test_a_rebuild_is_queued_once_every_six_hours_however_often_the_run_of_the_h
         keys.add(next(c["idempotency_key"] for c in queued if c["slot"] == at(11).isoformat()))
     # One key in six hours: Prefect hands back the run it already has for it.
     assert keys == {"rebuild-20261110T1100Z-himawari-20261110T1200Z", "rebuild-20261110T1100Z-himawari-20261110T1800Z"}
+
 
 def test_a_source_that_cannot_be_asked_does_not_fail_the_run(steps, queued, hourly):
     steps["unavailable"] = {"himawari", "meteosat-0"}
@@ -567,11 +576,15 @@ def test_each_render_at_once_brings_eight_cores_of_its_own(steps, monkeypatch):
     assert set(cpus.values()) == {16}  # every step may run on any of the sixteen
 
 
-def test_a_position_added_to_the_satellite_set_is_lacking_from_the_slots_built_before(steps, queued, hourly, monkeypatch):
+def test_a_position_added_to_the_satellite_set_is_lacking_from_the_slots_built_before(
+    steps, queued, hourly, monkeypatch
+):
     monkeypatch.setenv("GEORING_SATELLITE_SET", json.dumps(ALL[:4]))
     settings.cache_clear()
-    flow.build_slot(at(17))                                      # whole, for four
-    item = json.loads((Path(os.environ["GEORING_OUTPUT_URL"]) / "mosaic/2026/11/10/georing_mosaic_20261110T1700Z.json").read_text())
+    flow.build_slot(at(17))  # whole, for four
+    item = json.loads(
+        (Path(os.environ["GEORING_OUTPUT_URL"]) / "mosaic/2026/11/10/georing_mosaic_20261110T1700Z.json").read_text()
+    )
     assert item["properties"]["georing:missing_disks"] == []
 
     monkeypatch.setenv("GEORING_SATELLITE_SET", json.dumps(ALL))

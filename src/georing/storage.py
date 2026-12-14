@@ -73,20 +73,19 @@ class Bucket:
         # Every JSON file here is rewritten as Slots arrive; a cache between
         # the bucket and a reader must ask again each time.
         self.client.put_object(
-            Bucket=self.bucket, Key=self._key(key), Body=(json.dumps(document, indent=2) + "\n").encode(),
-            ContentType=JSON, CacheControl="no-cache",
+            Bucket=self.bucket,
+            Key=self._key(key),
+            Body=(json.dumps(document, indent=2) + "\n").encode(),
+            ContentType=JSON,
+            CacheControl="no-cache",
         )
 
     def put_file(self, local: Path, key: str, content_type: str) -> None:
-        self.client.upload_file(
-            str(local), self.bucket, self._key(key), ExtraArgs={"ContentType": content_type}
-        )
+        self.client.upload_file(str(local), self.bucket, self._key(key), ExtraArgs={"ContentType": content_type})
 
     def list(self, prefix: str) -> list[str]:
         start = len(self._key(""))
-        pages = self.client.get_paginator("list_objects_v2").paginate(
-            Bucket=self.bucket, Prefix=self._key(prefix)
-        )
+        pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=self._key(prefix))
         return sorted(entry["Key"][start:] for page in pages for entry in page.get("Contents", []))
 
     def _key(self, key: str) -> str:
@@ -116,12 +115,14 @@ def open_store(
 
     client = boto3.client(
         # Services other than AWS take any region name; "auto" is the one R2 documents.
-        "s3", endpoint_url=endpoint_url, region_name="auto" if endpoint_url else None,
-        aws_access_key_id=access_key_id, aws_secret_access_key=secret_access_key,
+        "s3",
+        endpoint_url=endpoint_url,
+        region_name="auto" if endpoint_url else None,
+        aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key,
         # boto3 adds a checksum to every upload by default, which not every
         # S3-compatible service accepts.
-        config=Config(request_checksum_calculation="when_required",
-                      response_checksum_validation="when_required"),
+        config=Config(request_checksum_calculation="when_required", response_checksum_validation="when_required"),
     )
 
     return Bucket(url.netloc, url.path, client)

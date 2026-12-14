@@ -133,9 +133,14 @@ def download(position: str, slot: datetime, scratch: str, deadline: datetime) ->
     while True:
         try:
             lacking = _step(
-                cfg, f"download {position}", "georing.download:poll_disk",
-                {**_env(cfg, Path(scratch)), **secrets}, timeout=DOWNLOAD_TIMEOUT,
-                position=position, slot=slot.isoformat(), dest=f"{scratch}/{position}",
+                cfg,
+                f"download {position}",
+                "georing.download:poll_disk",
+                {**_env(cfg, Path(scratch)), **secrets},
+                timeout=DOWNLOAD_TIMEOUT,
+                position=position,
+                slot=slot.isoformat(),
+                dest=f"{scratch}/{position}",
             )
         except StepFailed as failure:
             lacking = str(failure)
@@ -164,9 +169,12 @@ def city_lights() -> str:
         raise NoLogin(path)
     get_run_logger().info("Building the city lights at %s; this downloads 51 GB once", path)
     return run_step(
-        "city lights", "georing.lights.cog:build_city_lights",
-        {**runtime_env(cfg.static, 1), **credentials}, cfg.all_cores,
-        timeout_s=LIGHTS_TIMEOUT.total_seconds(), dest=str(path),
+        "city lights",
+        "georing.lights.cog:build_city_lights",
+        {**runtime_env(cfg.static, 1), **credentials},
+        cfg.all_cores,
+        timeout_s=LIGHTS_TIMEOUT.total_seconds(),
+        dest=str(path),
     )
 
 
@@ -180,9 +188,15 @@ def render(position: str, scratch: str) -> float:
     cfg = settings()
     # A render keeps to its own share of the cores; others may run beside it.
     result = _step(
-        cfg, f"render {position}", "georing.render:render_disk", _env(cfg, Path(scratch), cfg.cores),
-        position=position, disk_dir=f"{scratch}/{position}",
-        grid_dir=str(cfg.work_dir.resolve() / "grids"), dest=f"{scratch}/{position}.tif", threads=cfg.cores,
+        cfg,
+        f"render {position}",
+        "georing.render:render_disk",
+        _env(cfg, Path(scratch), cfg.cores),
+        position=position,
+        disk_dir=f"{scratch}/{position}",
+        grid_dir=str(cfg.work_dir.resolve() / "grids"),
+        dest=f"{scratch}/{position}.tif",
+        threads=cfg.cores,
     )
     return float((result or {}).get("missing_share", 0.0))
 
@@ -192,8 +206,14 @@ def join(sources: dict[str, str], slot: datetime, scratch: str) -> None:
     """Join the renders of the Slot into a lossless Mosaic on scratch."""
     cfg = settings()
     _step(
-        cfg, "mosaic join", "georing.mosaic:join_renderings", _env(cfg, Path(scratch)),
-        renders=sources, dest=f"{scratch}/mosaic.tif", slot=slot.isoformat(), threads=cfg.all_cores,
+        cfg,
+        "mosaic join",
+        "georing.mosaic:join_renderings",
+        _env(cfg, Path(scratch)),
+        renders=sources,
+        dest=f"{scratch}/mosaic.tif",
+        slot=slot.isoformat(),
+        threads=cfg.all_cores,
         land_mask=str(cfg.static / "satpy" / "composites" / LAND_MASK),
     )
 
@@ -203,8 +223,13 @@ def encode(slot: datetime, scratch: str) -> None:
     """Write the Mosaic as the COG that is published, and check its tile layout."""
     cfg = settings()
     _step(
-        cfg, "mosaic encode", "georing.mosaic:encode_mosaic", _env(cfg, Path(scratch)),
-        source=f"{scratch}/mosaic.tif", dest=f"{scratch}/{mosaic_id(slot)}.tif", threads=cfg.all_cores,
+        cfg,
+        "mosaic encode",
+        "georing.mosaic:encode_mosaic",
+        _env(cfg, Path(scratch)),
+        source=f"{scratch}/mosaic.tif",
+        dest=f"{scratch}/{mosaic_id(slot)}.tif",
+        threads=cfg.all_cores,
     )
 
 
@@ -255,8 +280,11 @@ def late_disks(before: datetime) -> dict[str, list[str]]:
     if not lacking:
         return {}
     return _step(
-        cfg, "late disks", "georing.download:disks_available",
-        {**runtime_env(cfg.static, 1), **secrets}, wanted=lacking,
+        cfg,
+        "late disks",
+        "georing.download:disks_available",
+        {**runtime_env(cfg.static, 1), **secrets},
+        wanted=lacking,
     )
 
 
@@ -332,11 +360,15 @@ def _queue_rebuilds(slot: datetime) -> None:
 def _queue(slot: datetime, key: str, force: bool = False) -> None:
     """Queue a run of the flow for ``slot`` in the catch-up queue; another call with ``key`` queues none."""
     run_deployment(
-        SLOT_DEPLOYMENT, parameters={"slot": slot.isoformat(), "force": force}, timeout=0,
+        SLOT_DEPLOYMENT,
+        parameters={"slot": slot.isoformat(), "force": force},
+        timeout=0,
         # Named now: a run that waits would show a random name until it starts.
-        flow_run_name=f"georing-slot-{stamp(slot)}", work_queue_name=CATCH_UP_QUEUE,
+        flow_run_name=f"georing-slot-{stamp(slot)}",
+        work_queue_name=CATCH_UP_QUEUE,
         # Not a child of the run that asks: cancelling that must not cancel this.
-        as_subflow=False, idempotency_key=key,
+        as_subflow=False,
+        idempotency_key=key,
     )
 
 

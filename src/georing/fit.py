@@ -70,10 +70,13 @@ CLEAR_LAND = 40.0
 # under the morning sun India is seen in; MTG-I1's sea in the morning, low
 # and slantwise over the western Indian Ocean, made the sea blotchy too.
 NEIGHBOURS = {
-    "meteosat-0": ((-15.0, -55.0, 60.0, 55.0),
-                   (("vis_06", RAYLEIGH), ("georing_green", None), ("vis_04", RAYLEIGH)), {"resolution": 1000}, False),
-    "himawari": ((70.0, -55.0, 125.0, 55.0),
-                 (("B03", RAYLEIGH), ("georing_green", None), ("B01", RAYLEIGH)), {}, True),
+    "meteosat-0": (
+        (-15.0, -55.0, 60.0, 55.0),
+        (("vis_06", RAYLEIGH), ("georing_green", None), ("vis_04", RAYLEIGH)),
+        {"resolution": 1000},
+        False,
+    ),
+    "himawari": ((70.0, -55.0, 125.0, 55.0), (("B03", RAYLEIGH), ("georing_green", None), ("B01", RAYLEIGH)), {}, True),
 }
 
 
@@ -150,8 +153,13 @@ def _land(bounds) -> np.ndarray:
     area = grid(bounds)
     out = np.zeros(area.shape, dtype=np.uint8)
     with rasterio.open(_land_mask()) as src:
-        reproject(rasterio.band(src, 1), out, dst_transform=rasterio.transform.from_bounds(*bounds, area.width, area.height),
-                  dst_crs="EPSG:4326", resampling=Resampling.nearest)
+        reproject(
+            rasterio.band(src, 1),
+            out,
+            dst_transform=rasterio.transform.from_bounds(*bounds, area.width, area.height),
+            dst_crs="EPSG:4326",
+            resampling=Resampling.nearest,
+        )
     return out
 
 
@@ -229,9 +237,7 @@ def table(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     coefficients = fit(x, y)
     grid = np.stack(np.meshgrid(*centres, indexing="ij")).reshape(3, -1)
     colour = (design(grid) @ coefficients.T).T * 100
-    bins = np.ravel_multi_index(
-        [np.clip(np.digitize(band, edges) - 1, 0, BINS - 1) for band in x], (BINS,) * 3
-    )
+    bins = np.ravel_multi_index([np.clip(np.digitize(band, edges) - 1, 0, BINS - 1) for band in x], (BINS,) * 3)
     order = np.argsort(bins)
     bounds = np.searchsorted(bins[order], np.arange(BINS**3 + 1))
     for b in np.nonzero(np.diff(bounds) >= MIN_PIXELS)[0]:
@@ -256,9 +262,16 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for neighbour in NEIGHBOURS:
-        parser.add_argument(f"--{neighbour}", nargs="*", type=parse_slot, default=[],
-                            help=f"Slots to learn from {neighbour} on, such as 2026-11-10T09")
-    parser.add_argument("--check", nargs="*", type=parse_slot, default=[], help="Slots only measured, on every neighbour")
+        parser.add_argument(
+            f"--{neighbour}",
+            nargs="*",
+            type=parse_slot,
+            default=[],
+            help=f"Slots to learn from {neighbour} on, such as 2026-11-10T09",
+        )
+    parser.add_argument(
+        "--check", nargs="*", type=parse_slot, default=[], help="Slots only measured, on every neighbour"
+    )
     tool_options(parser)
     args = parser.parse_args(argv)
     learnt = {n: getattr(args, n.replace("-", "_")) for n in NEIGHBOURS}

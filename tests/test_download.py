@@ -106,7 +106,8 @@ def test_a_himawari_disk_is_each_segment_of_each_band(monkeypatch):
     prefix = "AHI-L1b-FLDK/2026/11/10/1800/"
     keys = [
         f"{prefix}HS_H09_20261110_1800_{band}_FLDK_R10_S{segment:02d}10.DAT.bz2"
-        for band in ("B01", "B02", "B03", "B04", "B07", "B13") for segment in range(1, 11)
+        for band in ("B01", "B02", "B03", "B04", "B07", "B13")
+        for segment in range(1, 11)
     ]
     s3 = FakeS3(keys)
     monkeypatch.setattr(download, "_s3", lambda: s3)

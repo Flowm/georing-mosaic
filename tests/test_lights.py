@@ -15,8 +15,13 @@ from georing.lights import layer
 
 WORLD = AreaDefinition("world", "", "", "EPSG:4326", 36, 18, (-180, -90, 180, 90))
 DISK = AreaDefinition(
-    "disk", "", "", {"proj": "geos", "lon_0": 0, "h": 35786023, "a": 6378137, "rf": 298.257, "units": "m"},
-    20, 20, (-5.5e6, -5.5e6, 5.5e6, 5.5e6),
+    "disk",
+    "",
+    "",
+    {"proj": "geos", "lon_0": 0, "h": 35786023, "a": 6378137, "rf": 298.257, "units": "m"},
+    20,
+    20,
+    (-5.5e6, -5.5e6, 5.5e6, 5.5e6),
 )
 
 
@@ -105,30 +110,44 @@ def test_the_city_lights_are_warped_from_their_file_and_again_when_it_changes(tm
     def write(level):
         path = tmp_path / "lights.tif"
         bands = lights.encode(np.full((18, 36), level), np.ones((18, 36), bool))
-        with rasterio.open(path, "w", driver="GTiff", width=36, height=18, count=2, dtype="uint16",
-                           crs="EPSG:4326", transform=from_bounds(-180, -90, 180, 90, 36, 18)) as dst:
+        with rasterio.open(
+            path,
+            "w",
+            driver="GTiff",
+            width=36,
+            height=18,
+            count=2,
+            dtype="uint16",
+            crs="EPSG:4326",
+            transform=from_bounds(-180, -90, 180, 90, 36, 18),
+        ) as dst:
             dst.write(bands)
         return path
 
     def grid(path):
-        image = xr.DataArray(da.zeros((2, 18, 36)), dims=("bands", "y", "x"), coords={"bands": ["L", "A"]},
-                             attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(path)})
+        image = xr.DataArray(
+            da.zeros((2, 18, 36)),
+            dims=("bands", "y", "x"),
+            coords={"bands": ["L", "A"]},
+            attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(path)},
+        )
         return layer.on_grid(image, DISK, ((10, 10), (10, 10)), tmp_path / "grids").values
 
     first = grid(write(12.5))
     assert first.shape == (2, 20, 20) and first.dtype == np.float32
-    np.testing.assert_allclose(first[:, 10, 10], [12.5, 1.0])   # radiance and land below the satellite
-    assert np.isnan(first[:, 0, 0]).all()                        # off the Earth
+    np.testing.assert_allclose(first[:, 10, 10], [12.5, 1.0])  # radiance and land below the satellite
+    assert np.isnan(first[:, 0, 0]).all()  # off the Earth
     path = write(3.0)
-    os.utime(path, (1, 1))                                       # a new file, as a new year would be
+    os.utime(path, (1, 1))  # a new file, as a new year would be
     np.testing.assert_allclose(grid(path)[0, 10, 10], 3.0)
 
 
 def test_city_lights_are_coloured_by_radiance_over_land_and_sea():
     # Radiance (L) and share of land (A) come as they are, not on 0 to 255.
     data = np.array([[0.0, 1.0], [9.0, 1.0], [0.0, 0.0], [9.0, 0.0], [np.nan, 1.0]], dtype=np.float32).T[:, None, :]
-    img = XRImage(xr.DataArray(da.from_array(data, chunks=(2, 1, 5)), dims=("bands", "y", "x"),
-                               coords={"bands": ["L", "A"]}))
+    img = XRImage(
+        xr.DataArray(da.from_array(data, chunks=(2, 1, 5)), dims=("bands", "y", "x"), coords={"bands": ["L", "A"]})
+    )
     # 9 nW/cm²/sr lies halfway between 0 and 99 on the logarithm of 1 + radiance.
     out = layer.colour_by_radiance(img, xp=[0, 99], red=[40, 240], green=[20, 220], blue=[60, 60], sea=[8, 8, 8])
     assert list(out["bands"].values) == ["R", "G", "B"]
@@ -143,8 +162,11 @@ def test_a_tile_is_asked_for_again_after_a_passing_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lights, "PAUSE_S", 0)
     # LAADS answers both for tiles it serves a minute later.
-    answers = [urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None),
-               urllib.error.HTTPError("u", 404, "Not Found", {}, None), None]
+    answers = [
+        urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None),
+        urllib.error.HTTPError("u", 404, "Not Found", {}, None),
+        None,
+    ]
     done = []
 
     def download(entry, h5, token):
@@ -167,12 +189,25 @@ def test_a_grid_that_runs_south_up_gets_its_lights_the_right_way_round(tmp_path)
     radiance = np.zeros((18, 36))
     radiance[:9] = 20.0
     path = tmp_path / "lights.tif"
-    with rasterio.open(path, "w", driver="GTiff", width=36, height=18, count=2, dtype="uint16",
-                       crs="EPSG:4326", transform=from_bounds(-180, -90, 180, 90, 36, 18)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=36,
+        height=18,
+        count=2,
+        dtype="uint16",
+        crs="EPSG:4326",
+        transform=from_bounds(-180, -90, 180, 90, 36, 18),
+    ) as dst:
         dst.write(lights.encode(radiance, np.ones((18, 36), bool)))
     south_up = AreaDefinition("fci", "", "", DISK.crs, 20, 20, (-5.5e6, 5.5e6, 5.5e6, -5.5e6))
-    image = xr.DataArray(da.zeros((2, 18, 36)), dims=("bands", "y", "x"), coords={"bands": ["L", "A"]},
-                         attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(path)})
+    image = xr.DataArray(
+        da.zeros((2, 18, 36)),
+        dims=("bands", "y", "x"),
+        coords={"bands": ["L", "A"]},
+        attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(path)},
+    )
     grid = layer.on_grid(image, south_up, ((10, 10), (10, 10)), tmp_path / "grids").values
     # The first rows of a south-up grid are the south: dark.
     assert grid[0, 6, 10] == 0 and grid[0, 13, 10] == 20
@@ -199,14 +234,37 @@ def test_south_of_black_marbles_tiles_the_land_comes_from_the_land_mask(tmp_path
     # Black Marble's COG holds everything as sea (no tiles); the land mask
     # holds land everywhere.
     lights_path, mask_path = tmp_path / "lights.tif", tmp_path / "mask.tif"
-    with rasterio.open(lights_path, "w", driver="GTiff", width=36, height=18, count=2, dtype="uint16",
-                       crs="EPSG:4326", transform=from_bounds(-180, -90, 180, 90, 36, 18)) as dst:
+    with rasterio.open(
+        lights_path,
+        "w",
+        driver="GTiff",
+        width=36,
+        height=18,
+        count=2,
+        dtype="uint16",
+        crs="EPSG:4326",
+        transform=from_bounds(-180, -90, 180, 90, 36, 18),
+    ) as dst:
         dst.write(lights.encode(np.zeros((18, 36)), np.zeros((18, 36), bool)))
-    with rasterio.open(mask_path, "w", driver="GTiff", width=72, height=36, count=1, dtype="uint8", nodata=255,
-                       crs="EPSG:4326", transform=from_bounds(-180, -90, 180, 90, 72, 36)) as dst:
+    with rasterio.open(
+        mask_path,
+        "w",
+        driver="GTiff",
+        width=72,
+        height=36,
+        count=1,
+        dtype="uint8",
+        nodata=255,
+        crs="EPSG:4326",
+        transform=from_bounds(-180, -90, 180, 90, 72, 36),
+    ) as dst:
         dst.write(np.full((1, 36, 72), 100, dtype=np.uint8))
-    image = xr.DataArray(da.zeros((2, 18, 36)), dims=("bands", "y", "x"), coords={"bands": ["L", "A"]},
-                         attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(lights_path)})
+    image = xr.DataArray(
+        da.zeros((2, 18, 36)),
+        dims=("bands", "y", "x"),
+        coords={"bands": ["L", "A"]},
+        attrs={"standard_name": "georing_city_lights", "area": WORLD, "filename": str(lights_path)},
+    )
     grid = layer.on_grid(image, WORLD, ((18,), (36,)), tmp_path / "grids", str(mask_path)).values
     # Rows of 10 degrees from 90N: the last two lie south of 70S.
     np.testing.assert_allclose(grid[1, :16], 0.0)
@@ -216,8 +274,10 @@ def test_south_of_black_marbles_tiles_the_land_comes_from_the_land_mask(tmp_path
 def test_the_lights_come_on_after_sunset_the_bright_ones_first():
     radiance = np.array([[100.0, 100.0, 100.0, 2.0]], dtype=np.float32)
     lights = xr.DataArray(
-        np.stack([radiance, np.ones_like(radiance)]), dims=("bands", "y", "x"),
-        coords={"bands": ["L", "A"]}, attrs={"dusk": (84, 96), "decades": 3, "area": DISK},
+        np.stack([radiance, np.ones_like(radiance)]),
+        dims=("bands", "y", "x"),
+        coords={"bands": ["L", "A"]},
+        attrs={"dusk": (84, 96), "decades": 3, "area": DISK},
     )
     # The sun still up, halfway through dusk, past its end; a dim light halfway.
     sunz = da.from_array(np.array([[80.0, 90.0, 100.0, 90.0]], dtype=np.float32))
@@ -229,8 +289,7 @@ def test_the_lights_come_on_after_sunset_the_bright_ones_first():
 
 @pytest.mark.parametrize("problem", ["empty", "missing", "duplicate", "extra", "wrong-row"])
 def test_a_bad_listing_cannot_become_the_permanent_city_lights(tmp_path, monkeypatch, problem):
-    files = [{"name": f"VJ146A4.A2025001.h{h:02d}v{v:02d}.002.test.h5"}
-             for h in range(36) for v in range(1, 16)]
+    files = [{"name": f"VJ146A4.A2025001.h{h:02d}v{v:02d}.002.test.h5"} for h in range(36) for v in range(1, 16)]
     if problem == "empty":
         files.clear()
     elif problem == "missing":
