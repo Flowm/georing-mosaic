@@ -417,3 +417,20 @@ def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):
             assert (pixel(src, 45.5, 74.0)[3] == 255) is far_north_seen
             assert pixel(src, 45.5, -74.0)[3] == 255
             assert pixel(src, 45.5, -78.0)[3] == 0
+
+
+def test_a_mosaic_cannot_skip_a_web_tile_level(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from georing.mosaic import HALF_WORLD, TILE, check_tile_grid
+
+    path = tmp_path / "skipped.tif"
+    width = TILE * 4
+    size = 2 * HALF_WORLD / width
+    with rasterio.open(path, "w", driver="GTiff", width=width, height=width, count=1, dtype="uint8",
+                       crs="EPSG:3857", tiled=True, blockxsize=TILE, blockysize=TILE,
+                       transform=from_origin(-HALF_WORLD, HALF_WORLD, size, size)) as dst:
+        dst.build_overviews([4])
+    with pytest.raises(RuntimeError, match="overview factors"):
+        check_tile_grid(path)

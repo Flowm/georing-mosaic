@@ -550,7 +550,7 @@ def encode_mosaic(source: str, dest: str, threads: int, zoom: int = ZOOM) -> Non
             driver="COG",
             COMPRESS="WEBP",
             QUALITY=QUALITY,
-            BLOCKSIZE=512,
+            BLOCKSIZE=TILE,
             OVERVIEW_RESAMPLING="AVERAGE",
             NUM_THREADS=threads,
             TILING_SCHEME="GoogleMapsCompatible",
@@ -563,10 +563,10 @@ def encode_mosaic(source: str, dest: str, threads: int, zoom: int = ZOOM) -> Non
             # Mosaic is far below its 4 GB limit.
             BIGTIFF="NO",
         )
-    check_tile_grid(dest)
+    check_tile_grid(dest, zoom)
 
 
-def check_tile_grid(path: str) -> None:
+def check_tile_grid(path: str, zoom: int | None = None) -> None:
     """Check that every level's internal tiles are web map tiles.
 
     Level ``k`` must be a square of ``512 * 2**z`` pixels that starts at the
@@ -578,14 +578,19 @@ def check_tile_grid(path: str) -> None:
     levels = []
     with rasterio.open(path) as full:
         factors = [1, *full.overviews(1)]
+        pixels = full.width if zoom is None else 256 << zoom
+        expected = [1 << k for k in range((pixels // TILE).bit_length())]
+        if factors != expected:
+            raise RuntimeError(f"{path}: expected overview factors {expected}, found {factors}")
     for k, factor in enumerate(factors):
         options = {"OVERVIEW_LEVEL": k - 1} if k else {}
         with rasterio.open(path, **options) as ds:
-            zoom = np.log2(ds.width / TILE)
             t = ds.transform
             aligned = (
                 ds.width == ds.height
-                and zoom == int(zoom)
+                and ds.width * factor == pixels
+                and ds.crs == rasterio.crs.CRS.from_epsg(3857)
+                and t.b == t.d == 0
                 and set(ds.block_shapes) == {(TILE, TILE)}
                 and abs(t.c + HALF_WORLD) < 1e-6 * t.a
                 and abs(t.f - HALF_WORLD) < 1e-6 * t.a
@@ -593,7 +598,7 @@ def check_tile_grid(path: str) -> None:
                 and abs(t.e + t.a) < 1e-9
             )
             levels.append(
-                {"factor": factor, "pixels": ds.width, "tile_zoom": float(zoom), "aligned": bool(aligned)}
+                {"factor": factor, "pixels": ds.width, "aligned": bool(aligned)}
             )
     if not all(level["aligned"] for level in levels) or levels[-1]["pixels"] != TILE:
         raise RuntimeError(f"{path}: tiles are not aligned to the web tile grid: {levels}")
