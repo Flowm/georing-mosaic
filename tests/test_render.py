@@ -119,11 +119,11 @@ def write_rendering(path, alpha):
     height = 35786023.0
     half = 0.151872 * height  # the edge of a full disk, in metres of scan angle
     size = alpha.shape[0]
-    profile = dict(
-        driver="GTiff", width=size, height=size, count=4, dtype="uint8",
-        crs=f"+proj=geos +lon_0=-75 +h={height} +sweep=x +ellps=GRS80",
-        transform=from_bounds(-half, -half, half, half, size, size),
-    )
+    profile = {
+        "driver": "GTiff", "width": size, "height": size, "count": 4, "dtype": "uint8",
+        "crs": f"+proj=geos +lon_0=-75 +h={height} +sweep=x +ellps=GRS80",
+        "transform": from_bounds(-half, -half, half, half, size, size),
+    }
     with rasterio.open(path, "w", **profile) as dst:
         dst.write(np.full((3, size, size), 128, np.uint8), [1, 2, 3])
         dst.write(alpha, 4)

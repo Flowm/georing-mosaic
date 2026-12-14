@@ -27,7 +27,7 @@ import argparse
 import itertools
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -242,25 +242,27 @@ def errors(x: np.ndarray, y: np.ndarray, centres: np.ndarray, colour: np.ndarray
     return [round(float(v), 2) for v in np.average(np.abs(predicted - y), axis=1, weights=weights(x))]
 
 
-def _slot(text: str) -> datetime:
-    return datetime.fromisoformat(text).replace(minute=0, second=0, microsecond=0, tzinfo=UTC)
-
-
 def main(argv: list[str] | None = None) -> int:
+    from georing.cli import parse_slot
     from georing.compare import tool_environment, tool_options
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for neighbour in NEIGHBOURS:
-        parser.add_argument(f"--{neighbour}", nargs="*", type=_slot, default=[],
+        parser.add_argument(f"--{neighbour}", nargs="*", type=parse_slot, default=[],
                             help=f"Slots to learn from {neighbour} on, such as 2026-11-10T09")
-    parser.add_argument("--check", nargs="*", type=_slot, default=[], help="Slots only measured, on every neighbour")
+    parser.add_argument("--check", nargs="*", type=parse_slot, default=[], help="Slots only measured, on every neighbour")
     tool_options(parser)
     args = parser.parse_args(argv)
+    learnt = {n: getattr(args, n.replace("-", "_")) for n in NEIGHBOURS}
+    if not any(learnt.values()):
+        parser.error("no Slot to learn from")
+    # A Slot learnt from measures nothing about Slots that are not.
+    if both := sorted({s for slots in learnt.values() for s in slots} & set(args.check)):
+        parser.error(f"learnt from and only measured: {', '.join(f'{s:%Y-%m-%dT%H}' for s in both)}")
     work = args.work.resolve()
     # Only bands are read here, and the Recipe's green: not the city lights.
     tool_environment(work, args.cores, args.env_file)
 
-    learnt = {n: getattr(args, n.replace("-", "_")) for n in NEIGHBOURS}
     data = {}
     for neighbour, slots in learnt.items():
         for slot in [*slots, *args.check]:
