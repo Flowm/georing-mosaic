@@ -270,8 +270,7 @@ def pixel(src, lon: float, lat: float = 0.0) -> list[int]:
     from pyproj import Transformer
 
     x, y = Transformer.from_crs("EPSG:4326", src.crs, always_xy=True).transform(lon, lat)
-    row, col = src.index(x, y)
-    return src.read()[:, row, col].tolist()
+    return next(src.sample([(x, y)])).tolist()
 
 
 def test_two_disks_are_joined_at_their_seam_and_published_on_the_web_tile_grid(tmp_path):
@@ -474,3 +473,27 @@ def test_scattering_angles_agree_with_the_view_vector():
     reflection = 2 * (up @ sun)[..., None] * up - sun
     np.testing.assert_allclose(np.cos(np.radians(phase)), view @ sun, atol=1e-6)
     np.testing.assert_allclose(np.cos(np.radians(glint)), (view * reflection).sum(axis=-1), atol=1e-6)
+
+
+def test_reduced_join_reads_a_full_size_rendering(tmp_path):
+    """The centre of a bright patch survives a warp larger than GDAL's memory budget."""
+    import rasterio
+    from pyproj import Transformer
+    from rasterio.transform import from_origin
+    from rasterio.windows import Window
+
+    from georing.mosaic import join_renderings
+
+    path = tmp_path / "himawari.tif"
+    crs = {"proj": "geos", "lon_0": 140.7, "h": HEIGHT, "a": 6378137, "b": 6356752.3, "sweep": "y", "units": "m"}
+    # A full-size but sparse Disk. Only the patch at 85 E, 5 S takes space.
+    with rasterio.open(path, "w", driver="GTiff", width=22000, height=22000, count=4, dtype="uint8",
+                       tiled=True, sparse_ok=True, crs=crs, transform=from_origin(-5.5e6, 5.5e6, 500, 500)) as disk:
+        x, y = Transformer.from_crs("EPSG:4326", disk.crs, always_xy=True).transform(85, -5)
+        row, col = disk.index(x, y)
+        disk.write(np.full((4, 256, 256), 255, np.uint8), window=Window(col - 128, row - 128, 256, 256))
+
+    joined = str(tmp_path / "joined.tif")
+    join_renderings({"himawari": str(path)}, joined, "2026-11-17T14:00:00+00:00", threads=2, zoom=5)
+    with rasterio.open(joined) as src:
+        assert pixel(src, 85, -5) == [255] * 4

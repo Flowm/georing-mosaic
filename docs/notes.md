@@ -1021,6 +1021,14 @@ the high-cloud layer can ignore.
   but only on a Disk's grid.
 - The Renderings are warped to the Mosaic grid with GDAL (bilinear), in
   2048 px chunks, and not with satpy's resamplers.
+- At zoom 5, a single 2048 px read from the warped view of Himawari's
+  22000 px Rendering left the entire output buffer untouched. Filling it
+  first with 34 and then with 199 returned those values in all four bands,
+  even at 85°E, 5°S. Chunks at the same corner worked at zooms 6 to 8. Reading through
+  GDAL's block cache worked at zoom 5 too, as did raising the warp memory
+  limit to 1024 MB. Reduced joins now use the block cache so each thread
+  can keep the usual memory limit. Checked with GDAL 3.12.2 on the
+  2026-11-17 14:00 Rendering and on a sparse Disk with one white patch.
 - How visible a Seam is, measured: along every Seam on the whole Mosaic at
   1/16, the mean colour difference between the two neighbours' own
   Renderings at the same ground (the Renderings read decimated and
@@ -1520,6 +1528,14 @@ measured with the four Disks of then unless Meteosat-9 is named:
   whole join of 2026-11-28 09:00 at zoom 7 on 16 threads 70 s against 82 s.
   Of its 1.07 billion pixels 350 moved, by one level; 27 more, all
   transparent, differ only in their colour bytes.
+- Sharing the geometry for glint and haze and separating the join into
+  ranking, reading and blending was checked at zoom 5 on eight cores. Both
+  versions used the block cache described under "Joining satellites" above
+  and the same five Renderings. On 2026-11-17 at 08:00 and 14:00, respectively,
+  40 and 67 of the 67,108,864 pixels differed by one colour level. Alpha was
+  identical. Peak RSS fell from 7914 to 6360 MiB and from 7927 to 6975 MiB.
+  The joins took 57.9 and 59.7 s before, 55.2 and 54.8 s after. These are
+  single runs at reduced resolution.
 - Two renders at once on 16 cores (a Ryzen 9 5950X, all Disks already at
   their sources) built a Slot in 16 min 21 s, against 20 min 18 s for the Slot
   before with one at a time. The four renders took 10 min 35 s together, not

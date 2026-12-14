@@ -489,18 +489,22 @@ def join_renderings(
     def warped() -> dict:
         # GDAL datasets are not shared between threads.
         if not hasattr(local, "vrts"):
-            local.vrts = {
-                position: WarpedVRT(
-                    rasterio.open(path),
-                    crs="EPSG:3857",
-                    transform=transform,
-                    width=pixels,
-                    height=pixels,
-                    resampling=Resampling.bilinear,
-                    src_alpha=4,
-                )
-                for position, path in renders.items()
-            }
+            # A reduced chunk can span more source pixels than GDAL can
+            # warp at once. Its direct read then leaves the buffer untouched.
+            options = {"GDAL_FORCE_CACHING": "YES"} if zoom < ZOOM else {}
+            with rasterio.Env(**options):
+                local.vrts = {
+                    position: WarpedVRT(
+                        rasterio.open(path),
+                        crs="EPSG:3857",
+                        transform=transform,
+                        width=pixels,
+                        height=pixels,
+                        resampling=Resampling.bilinear,
+                        src_alpha=4,
+                    )
+                    for position, path in renders.items()
+                }
         return local.vrts
 
     def chunk(origin: tuple[int, int]) -> tuple[Window, np.ndarray | None]:
