@@ -14,8 +14,10 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from shutil import disk_usage
 
 from prefect import flow, get_run_logger, runtime, task
 from prefect.deployments import run_deployment
@@ -122,7 +124,11 @@ def download(position: str, slot: datetime, scratch: str, deadline: datetime) ->
     cfg = settings()
     log = get_run_logger()
     # Only the EUMETSAT Data Store wants a key.
-    secrets = _secrets() if isinstance(by_position(position), InDataStore) else {}
+    secrets = {}
+    if isinstance(by_position(position), InDataStore):
+        secrets = _secrets()
+        if not secrets:
+            return f"{position}: no EUMETSAT key"
     said = None
     while True:
         try:
@@ -237,13 +243,13 @@ def late_disks(before: datetime) -> dict[str, list[str]]:
     secrets = _secrets()
     askable = _askable(cfg, secrets)
     slots = [before - timedelta(hours=h) for h in range(1, LOOK_BACK // timedelta(hours=1) + 1)]
-    items = {slot: catalogue.mosaic(slot) for slot in slots}
-    oldest = min((slot for slot in slots if items[slot]), default=None)
+    disks = {slot: catalogue.disks(slot) for slot in slots}
+    oldest = min((slot for slot in slots if disks[slot] is not None), default=None)
     lacking = {}
     for slot in slots:
-        if not items[slot] and not (oldest and slot > oldest and before - slot <= RETRY_UNBUILT):
+        if disks[slot] is None and not (oldest and slot > oldest and before - slot <= RETRY_UNBUILT):
             continue
-        missing = _lacking(cfg, items[slot]["properties"]["georing:disks"] if items[slot] else [])
+        missing = _lacking(cfg, disks[slot] or [])
         if wanted := [p for p in missing if p in askable]:
             lacking[slot.isoformat()] = wanted
     if not lacking:
@@ -274,9 +280,8 @@ def build_slot(slot: datetime | None = None, force: bool = False) -> dict:
     if slot > to_slot(None):
         raise ValueError(f"Slot {stamp(slot)} has not begun")
     catalogue = Catalogue(cfg.store)
-    done = catalogue.mosaic(slot)
-    previous = done["properties"]["georing:disks"] if done else []
-    if done and not force and not _lacking(cfg, previous):
+    previous = catalogue.disks(slot)
+    if previous is not None and not force and not _lacking(cfg, previous):
         log.info("Slot %s is done", stamp(slot))
         return {"slot": slot.isoformat(), "built": False, "disks": previous}
 
@@ -288,16 +293,16 @@ def build_slot(slot: datetime | None = None, force: bool = False) -> dict:
     scratch = Path(tempfile.mkdtemp(prefix=f"{stamp(slot)}-", dir=root))
     (scratch / "tmp").mkdir()
     try:
-        free_gb = shutil.disk_usage(scratch).free / 1e9
+        free_gb = disk_usage(scratch).free / 1e9
         if free_gb < SCRATCH_NEEDED_GB:
             raise RuntimeError(f"{free_gb:.0f} GB free at {scratch}, {SCRATCH_NEEDED_GB} GB needed")
-        built = _build(cfg, slot, scratch, previous, force)
+        built = _build(cfg, slot, scratch, previous or [], force)
     finally:
         # Also after a failure: scratch that stays would fill the disk.
         shutil.rmtree(scratch, ignore_errors=True)
 
     if not built:
-        if done:
+        if previous is not None:
             log.info("Slot %s stays as it was, with %s", stamp(slot), ", ".join(previous))
             return {"slot": slot.isoformat(), "built": False, "disks": previous}
         raise RuntimeError(f"No Disk could be had for Slot {stamp(slot)}")
@@ -344,7 +349,19 @@ def _build(
     Returns None, with nothing joined, if no Disk could be rendered or if
     the Mosaic there is at least as good.
     """
-    log = get_run_logger()
+    arrivals = _arrivals(cfg, slot, scratch, previous, force)
+    sources, partial = _render_as_available(cfg, arrivals, scratch)
+    disks = list(sources)
+    if not _should_publish(previous, disks, force):
+        return None
+    join(sources, slot, str(scratch))
+    encode(slot, str(scratch))
+    publish(slot, disks, str(scratch), partial)
+    return disks, index()
+
+
+def _arrivals(cfg: Settings, slot: datetime, scratch: Path, previous: list[str], force: bool) -> Iterator[str]:
+    """Yield each downloaded Disk once the city lights are ready."""
     deadline = slot + DEADLINE
 
     def fetch(positions: list[str]) -> dict:
@@ -353,20 +370,21 @@ def _build(
             for p in positions
         }
 
-    # A rebuild first fetches the Disks its Mosaic lacks. If none can be had
-    # it stops there, before downloading and rendering the Disks it has: a
-    # source that is down must not cost a run of half an hour every hour.
-    arrived: list[str] = []
+    def completed(downloads: dict) -> Iterator[str]:
+        for future in as_completed(list(downloads)):
+            position = downloads[future]
+            outcome = future.result(raise_on_failure=False)
+            if outcome is None:
+                yield position
+            else:
+                get_run_logger().warning("No Disk for %s: %s", position, outcome)
+
+    # A rebuild tries the lacking Disks first. If none arrives, stop
+    # before downloading or rendering any of the Disks we already have.
     lacking = _lacking(cfg, previous) if previous and not force else []
-    for finished, position in fetch(lacking).items():
-        # What is missing, or what the task failed with.
-        if (outcome := finished.result(raise_on_failure=False)) is not None:
-            log.warning("No Disk for %s: %s", position, outcome)
-        else:
-            arrived.append(position)
+    arrived = list(completed(fetch(lacking))) if lacking else []
     if lacking and not arrived:
-        log.info("Slot %s is left as it is: no Disk it lacks could be had", stamp(slot))
-        return None
+        return
     downloads = fetch([p for p in cfg.satellite_set if p not in lacking])
     # Every render reads the city lights. Waiting for them here, the Disks
     # still download meanwhile: a build of the lights must not make one late.
@@ -380,50 +398,48 @@ def _build(
             downloading.wait()
         raise
 
-    renders: dict[str, str] = {}
-    partial: dict[str, float] = {}
-    # Render each Disk as it arrives: a late one must not hold up the others.
-    # ``cfg.parallel_renders`` run at once; a Disk that arrives meanwhile waits.
-    rendering = {}
-    while downloads or arrived or rendering:
-        while arrived and len(rendering) < cfg.parallel_renders:
-            position = arrived.pop(0)
-            started = render.with_options(task_run_name=f"render-{position}").submit(position, str(scratch))
-            rendering[started] = position
-        finished = next(as_completed([*downloads, *rendering]))
-        outcome = finished.result(raise_on_failure=False)
-        if finished in downloads:
-            position = downloads.pop(finished)
-            if outcome is not None:
-                log.warning("No Disk for %s by the deadline: %s", position, outcome)
-                continue
-            arrived.append(position)
-        else:
-            position = rendering.pop(finished)
-            if isinstance(outcome, BaseException):
-                # One Disk that cannot be rendered must not cost the Slot the
-                # other three.
-                log.error("Rendering %s failed: %r", position, outcome)
-                continue
-            renders[position] = f"{scratch}/{position}.tif"
-            if outcome > PARTIAL_DISK_SHARE:
-                log.warning("The Rendering of %s lacks %.0f%% of its disk", position, 100 * outcome)
-                partial[position] = outcome
-    if not renders:
-        return None
+    yield from arrived
+    yield from completed(downloads)
 
-    # A rebuild replaces a Mosaic only by a better one.
-    if lost := [p for p in previous if p not in renders]:
-        log.warning("Slot %s is left as it is: a rebuild would lose %s", stamp(slot), ", ".join(lost))
-        return None
-    if previous and not force and len(renders) == len(previous):
-        log.info("Slot %s is left as it is: no Disk it lacks could be had", stamp(slot))
-        return None
-    sources = {p: renders[p] for p in cfg.satellite_set if p in renders}
-    join(sources, slot, str(scratch))
-    encode(slot, str(scratch))
-    publish(slot, list(sources), str(scratch), partial)
-    return list(sources), index()
+
+def _render_as_available(
+    cfg: Settings, arrivals: Iterable[str], scratch: Path
+) -> tuple[dict[str, str], dict[str, float]]:
+    """Render in arrival order, returning the Renderings in Satellite set order."""
+    log = get_run_logger()
+    rendering = {}
+    renders = {}
+    partial = {}
+
+    def collect_one() -> None:
+        finished = next(as_completed(list(rendering)))
+        position = rendering.pop(finished)
+        outcome = finished.result(raise_on_failure=False)
+        if isinstance(outcome, BaseException):
+            log.error("Rendering %s failed: %r", position, outcome)
+            return
+        renders[position] = str(scratch / f"{position}.tif")
+        if outcome > PARTIAL_DISK_SHARE:
+            log.warning("The Rendering of %s lacks %.0f%% of its disk", position, 100 * outcome)
+            partial[position] = outcome
+
+    for position in arrivals:
+        if len(rendering) == cfg.parallel_renders:
+            collect_one()
+        started = render.with_options(task_run_name=f"render-{position}").submit(position, str(scratch))
+        rendering[started] = position
+    while rendering:
+        collect_one()
+    return {p: renders[p] for p in cfg.satellite_set if p in renders}, partial
+
+
+def _should_publish(previous: list[str], disks: list[str], force: bool) -> bool:
+    """Never lose a Disk. Only a forced rebuild may keep exactly the same ones."""
+    before, after = set(previous), set(disks)
+    if lost := before - after:
+        get_run_logger().warning("A rebuild would lose %s", ", ".join(sorted(lost)))
+        return False
+    return bool(after) and (force or before < after)
 
 
 def _clear_stale_scratch(root: Path) -> None:
@@ -454,9 +470,9 @@ def backfill(start: datetime, end: datetime | None = None, force: bool = False) 
     queued = []
     slot = last
     while slot >= first:
-        item = catalogue.mosaic(slot)
+        disks = catalogue.disks(slot)
         # A Disk whose source cannot be asked would only be missed again.
-        if force or not item or any(p in askable for p in _lacking(cfg, item["properties"]["georing:disks"])):
+        if force or disks is None or any(p in askable for p in _lacking(cfg, disks)):
             # Asking again later queues again; a retry of this call does not.
             _queue(slot, f"backfill-{stamp(slot)}-{asked:%Y%m%dT%H%M%S}", force)
             queued.append(stamp(slot))

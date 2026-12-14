@@ -117,6 +117,11 @@ class Catalogue:
         """
         return self.store.read_json(f"{day_path(slot)}/{mosaic_id(slot)}.json")
 
+    def disks(self, slot: datetime) -> list[str] | None:
+        """Return contributing positions, or None if the Slot has no Item."""
+        item = self.mosaic(slot)
+        return item["properties"]["georing:disks"] if item is not None else None
+
     def items(self) -> list[str]:
         """Return the keys of every Item, oldest Slot first."""
         return [

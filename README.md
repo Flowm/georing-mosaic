@@ -85,9 +85,9 @@ you, set `GEORING_UID` and `GEORING_GID` in `.env` first.
 The worker then builds a Slot at 10 past every hour and writes to `./out`.
 The Prefect UI at <http://localhost:4200> shows each run and its steps.
 
-Without a EUMETSAT key each Slot waits until 35 past for the two Meteosats
-and is then built from the three other satellites, with the Meteosats' part
-of the Mosaic empty. The key is free: <https://api.eumetsat.int/api-key/>.
+Without an EUMETSAT key the flow skips both Meteosats immediately.
+The other three satellites fill what they can see and the rest stays
+transparent. The key is free: <https://api.eumetsat.int/api-key/>.
 
 To build one Slot by hand, or every Slot since a time that is not done:
 

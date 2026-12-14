@@ -4,6 +4,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from prefect import get_client
@@ -31,6 +32,9 @@ def steps(tmp_path, monkeypatch):
     """Replace the heavy steps by ones that write empty files, and record what ran."""
     monkeypatch.setenv("GEORING_OUTPUT_URL", str(tmp_path / "out"))
     monkeypatch.setenv("GEORING_WORK_DIR", str(tmp_path / "work"))
+    monkeypatch.setenv("EUMETSAT_CONSUMER_KEY", "key")
+    monkeypatch.setenv("EUMETSAT_CONSUMER_SECRET", "secret")
+    monkeypatch.setattr(flow, "disk_usage", lambda path: SimpleNamespace(free=50_000_000_000))
     monkeypatch.setenv("EARTHDATA_USERNAME", "someone")
     monkeypatch.setenv("EARTHDATA_PASSWORD", "secret")
     settings.cache_clear()
@@ -69,7 +73,22 @@ def test_a_slot_is_the_full_clock_hour_in_utc():
     assert flow.to_slot(datetime.fromisoformat("2026-11-10T19:59:00+01:00")) == SLOT
 
 
-def test_a_slot_renders_four_disks_and_publishes_a_mosaic_and_the_catalogue(steps, tmp_path):
+def test_too_little_scratch_stops_the_build_before_downloads(steps, monkeypatch):
+    monkeypatch.setattr(flow, "disk_usage", lambda path: SimpleNamespace(free=39_000_000_000))
+    with pytest.raises(RuntimeError, match="40 GB needed"):
+        flow.build_slot(SLOT)
+    assert steps["steps"] == []
+
+
+def test_a_missing_key_skips_the_download_without_polling(steps, monkeypatch):
+    monkeypatch.setattr(flow, "_secrets", dict)
+    with disable_run_logger():
+        result = flow.download.fn("meteosat-0", SLOT, "/scratch", datetime.now(UTC) + flow.DEADLINE)
+    assert "no EUMETSAT key" in result
+    assert steps["steps"] == []
+
+
+def test_a_slot_renders_five_disks_and_publishes_a_mosaic_and_the_catalogue(steps, tmp_path):
     result = flow.build_slot(SLOT)
 
     assert result["built"] and result["disks"] == ALL

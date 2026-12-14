@@ -258,7 +258,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   bucket credentials and has only those it is handed: the two Meteosat
   downloads and the look-back for late Disks get the EUMETSAT key.
 - **One Disk's failure does not cost the Slot.** A Disk that cannot be
-  downloaded or rendered is left out and recorded as missing. A Disk the
+  downloaded or rendered is left out and recorded as missing. Without an
+  EUMETSAT key the flow skips both Meteosats without polling. A Disk the
   source does not hold by the deadline is to be expected, so its download
   task ends without failing and the run logs one warning line for it; until
   2026-11-22 the task failed, and Prefect logged each with a traceback.
