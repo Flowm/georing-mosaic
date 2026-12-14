@@ -321,27 +321,22 @@ def curve(values: np.ndarray, xp: np.ndarray, fp: np.ndarray) -> np.ndarray:
     return np.interp(values, xp, fp).astype(values.dtype)
 
 
-def _recolour(img, source, xp, curves):
-    """Replace the colour bands of ``img`` by ``source`` mapped through ``curves``."""
-    data = img.data
-    xp = np.asarray(xp, dtype=float) / 255
-    bands = [
-        da.map_blocks(curve, source(band), xp, np.asarray(fp, dtype=float) / 255, dtype=data.dtype)
-        for band, fp in zip("RGB", curves, strict=True)
-    ]
-    if "A" in data["bands"].values:
-        bands.append(data.sel(bands="A").data)
-    data.data = da.stack(bands)
-    return data
-
-
 def channel_curves(img, xp, red, green, blue, **kwargs):
     """Map each colour channel through its own tone curve.
 
     ``xp`` holds the input levels; ``red``, ``green`` and ``blue`` hold what
     each channel becomes at those levels.
     """
-    return _recolour(img, lambda band: img.data.sel(bands=band).data, xp, (red, green, blue))
+    data = img.data
+    xp = np.asarray(xp, dtype=float) / 255
+    bands = [
+        da.map_blocks(curve, data.sel(bands=band).data, xp, np.asarray(fp, dtype=float) / 255, dtype=data.dtype)
+        for band, fp in zip("RGB", (red, green, blue), strict=True)
+    ]
+    if "A" in data["bands"].values:
+        bands.append(data.sel(bands="A").data)
+    data.data = da.stack(bands)
+    return data
 
 
 def uniform_luminance(img, level, **kwargs):

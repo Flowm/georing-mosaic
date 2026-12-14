@@ -157,46 +157,33 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
     cache = Path(grid_dir) / position
     for ds_id in static:
         if lights.is_city_lights(scn[ds_id]):
-            chunks = _upsampled_chunks(coarsest, finest)
-            on_grid = lights.on_grid(scn[ds_id], finest.attrs["area"], chunks, cache, _land_mask())
-            scn[ds_id] = lights.after_sunset(on_grid, sun_zenith(coarsest, finest, chunks))
+            sunz = sun_zenith(coarsest, finest)
+            on_grid = lights.on_grid(scn[ds_id], finest.attrs["area"], sunz.chunks, cache, _land_mask())
+            scn[ds_id] = lights.after_sunset(on_grid, sunz)
         else:
             scn[ds_id] = static_on_grid(scn[ds_id], coarsest.attrs["area"], coarsest)
     scn.generate_possible_composites(unload=True)
     return scn
 
 
-def _upsampled_chunks(coarse, fine) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    """Return the chunks ``coarse`` will have once the native resampler brings it to ``fine``'s grid.
+def sun_zenith(coarse, fine):
+    """Work out the sun zenith on the infrared grid and repeat it onto the finest grid.
 
-    The night layer is finished on the finest grid from the clouds, upsampled
-    from the infrared grid, and the city lights. Read in these chunks, the
-    lights join the clouds block for block, without a rechunk: in the finest
-    band's own chunks a GOES-East render peaked at 14.5 GB, in these at 12.2.
-    """
-    factor = round(coarse.attrs["area"].pixel_size_x / fine.attrs["area"].pixel_size_x)
-    chunks = tuple(tuple(c * factor for c in coarse.chunks[axis]) for axis in (-2, -1))
-    if tuple(sum(c) for c in chunks) != fine.attrs["area"].shape:
-        return fine.chunks[-2], fine.chunks[-1]
-    return chunks
-
-
-def sun_zenith(coarse, fine, chunks):
-    """Return the sun zenith, in degrees, on ``fine``'s grid in ``chunks``, worked out on ``coarse``'s.
-
-    The sun moves a fiftieth of a degree over 2 km, so each of ``coarse``'s
-    pixels stands for the ``fine`` ones under it, and the angles cost a
-    sixteenth of working them out on the 0.5 km grid. A grid that is not a
-    whole multiple of the coarse one gets its own.
+    The sun moves a fiftieth of a degree over 2 km. Each coarse pixel
+    stands for the fine ones under it when the grids divide evenly. Use
+    the same chunks for the sun and lights as the upsampled clouds, which
+    saved 2.3 GB on a GOES-East render.
     """
     import dask.array as da
     import numpy as np
     from satpy.modifiers.angles import get_cos_sza
 
     factor = round(coarse.attrs["area"].pixel_size_x / fine.attrs["area"].pixel_size_x)
-    on = coarse if tuple(s * factor for s in coarse.shape[-2:]) == fine.shape[-2:] else fine
-    sunz = da.degrees(da.arccos(get_cos_sza(on).data)).astype(np.float32)
-    if on is coarse and factor > 1:
+    if tuple(s * factor for s in coarse.shape[-2:]) != fine.shape[-2:]:
+        coarse, factor = fine, 1
+    chunks = tuple(tuple(c * factor for c in axis) for axis in coarse.chunks[-2:])
+    sunz = da.degrees(da.arccos(get_cos_sza(coarse).data)).astype(np.float32)
+    if factor > 1:
         sunz = da.repeat(da.repeat(sunz, factor, axis=0), factor, axis=1)
     return sunz.rechunk(chunks)
 

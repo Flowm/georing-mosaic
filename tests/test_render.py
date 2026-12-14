@@ -61,16 +61,20 @@ def test_only_the_known_lines_of_the_libraries_are_kept_quiet(caplog):
 
 
 
-def test_the_lights_are_read_in_the_chunks_the_cloud_layers_will_have():
+def test_the_lights_are_read_in_the_chunks_the_cloud_layers_will_have(monkeypatch):
+    from satpy.modifiers import angles
+
+    monkeypatch.setattr(angles, "get_cos_sza", lambda band: band)
+
     class Area:
         def __init__(self, size, shape):
             self.pixel_size_x, self.shape = size, shape
 
     coarse = xr.DataArray(da.zeros((6, 6), chunks=(4, 3)), dims=("y", "x"), attrs={"area": Area(2000, (6, 6))})
     fine = xr.DataArray(da.zeros((24, 24), chunks=8), dims=("y", "x"), attrs={"area": Area(500, (24, 24))})
-    assert render._upsampled_chunks(coarse, fine) == ((16, 8), (12, 12))
+    assert render.sun_zenith(coarse, fine).chunks == ((16, 8), (12, 12))
     odd = xr.DataArray(da.zeros((25, 24), chunks=8), dims=("y", "x"), attrs={"area": Area(500, (25, 24))})
-    assert render._upsampled_chunks(coarse, odd) == odd.chunks
+    assert render.sun_zenith(coarse, odd).chunks == odd.chunks
 
 
 def test_the_sun_is_worked_out_on_the_coarse_grid_and_stands_for_the_fine_pixels_under_it():
@@ -84,7 +88,7 @@ def test_the_sun_is_worked_out_on_the_coarse_grid_and_stands_for_the_fine_pixels
                           attrs={"area": DISK, "start_time": when})
     fine = xr.DataArray(da.zeros((40, 40), chunks=20, dtype=np.float32), dims=("y", "x"),
                         attrs={"area": fine_area, "start_time": when})
-    sunz = render.sun_zenith(coarse, fine, ((20, 20), (20, 20)))
+    sunz = render.sun_zenith(coarse, fine)
     assert sunz.chunks == ((20, 20), (20, 20)) and sunz.dtype == np.float32
     on_coarse = np.degrees(np.arccos(get_cos_sza(coarse).values))
     np.testing.assert_allclose(sunz.compute()[::2, ::2], on_coarse, rtol=1e-5)
