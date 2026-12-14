@@ -1,9 +1,9 @@
 """Run each heavy step in a process of its own.
 
 A step is a function named ``module:function`` that takes keyword arguments
-and returns something JSON can hold. In a child process it is pinned to its
-cores, sees only the credentials it is handed, gives all its memory back when
-it ends, and can be stopped when it stalls.
+and returns something JSON can hold. In a child process it sees only the
+credentials it is handed, gives all its memory back when it ends, and can
+be stopped when it stalls.
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ class StepFailed(RuntimeError):
     """A step's process exited with an error, or was stopped."""
 
 
-def run_step(step: str, target: str, env: dict[str, str], cores: int, timeout_s: float | None = None, **kwargs):
-    """Run ``target`` in a child process pinned to ``cores`` CPUs and return what it returns.
+def run_step(step: str, target: str, env: dict[str, str], *, timeout_s: float | None = None, **kwargs):
+    """Run ``target`` in a child process and return what it returns.
 
     A step still running after ``timeout_s`` seconds is killed, with whatever
     it started, and counts as failed: a download that stalls must not hold up
@@ -72,7 +72,7 @@ def run_step(step: str, target: str, env: dict[str, str], cores: int, timeout_s:
         # In a process group of its own, so that it can be killed with
         # whatever it started, such as the unpacking of Himawari's segments.
         child = subprocess.Popen(
-            [sys.executable, "-m", "georing.step", target, str(args), str(result), str(cores)],
+            [sys.executable, "-m", "georing.step", target, str(args), str(result)],
             env={**inherited, **env},
             start_new_session=True,
         )
@@ -90,12 +90,10 @@ def run_step(step: str, target: str, env: dict[str, str], cores: int, timeout_s:
         return json.loads(result.read_text())
 
 
-def _child(target: str, args: str, result: str, cores: str) -> None:
+def _child(target: str, args: str, result: str) -> None:
     # Die with the process that started this step: nothing else would stop
     # it, now that it is in a group of its own. 1 is PR_SET_PDEATHSIG.
     ctypes.CDLL(None).prctl(1, signal.SIGKILL)
-    available = sorted(os.sched_getaffinity(0))
-    os.sched_setaffinity(0, available[: int(cores)])
     module, function = target.split(":")
     out = getattr(importlib.import_module(module), function)(**json.loads(Path(args).read_text()))
     Path(result).write_text(json.dumps(out))

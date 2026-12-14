@@ -40,7 +40,7 @@ def steps(tmp_path, monkeypatch):
     settings.cache_clear()
     ran = {"unavailable": set(), "steps": []}
 
-    def run_step(step, target, env, cores, timeout_s, **kwargs):
+    def run_step(step, target, env, timeout_s, **kwargs):
         ran["steps"].append(step)
         ran.setdefault("timeouts", {})[step] = timeout_s
         if step.startswith("download") and kwargs["position"] in ran["unavailable"]:
@@ -402,7 +402,7 @@ def test_a_download_asks_again_each_minute_until_the_deadline(steps, monkeypatch
 def test_only_meteosats_download_is_handed_the_eumetsat_key(steps, monkeypatch):
     handed = {}
 
-    def run_step(step, target, env, cores, **kwargs):
+    def run_step(step, target, env, **kwargs):
         handed[step] = "EUMETSAT_CONSUMER_KEY" in env
 
     monkeypatch.setattr(flow, "run_step", run_step)
@@ -533,47 +533,46 @@ def test_a_source_that_cannot_be_asked_does_not_fail_the_run(steps, queued, hour
 # -- renders at once ----------------------------------------------------------
 
 
-def renders_at_once(steps, monkeypatch) -> tuple[int, set[int], set[str]]:
-    """Build SLOT; return the most renders seen running together, and each step's threads and CPUs."""
+def renders_at_once(steps, monkeypatch) -> tuple[int, dict[str, tuple[int, int]]]:
+    """Return peak concurrent renders and the thread counts passed to each step and Dask."""
     original = flow.run_step
     lock = threading.Lock()
-    running, seen = [0], {"most": 0, "threads": {}, "cpus": {}}
+    running = most = 0
+    threads = {}
 
-    def run_step(step, target, env, cores, **kwargs):
-        kind = step.split()[0] if step.startswith(("render", "download")) else step
+    def run_step(step, target, env, **kwargs):
+        nonlocal running, most
+        kind = "render" if step.startswith("render ") else step
         with lock:
-            seen["cpus"][kind] = cores
             if "threads" in kwargs:
-                seen["threads"][kind] = (kwargs["threads"], int(env["DASK_NUM_WORKERS"]))
+                threads[kind] = (kwargs["threads"], int(env["DASK_NUM_WORKERS"]))
+            if kind == "render":
+                running += 1
+                most = max(most, running)
         if kind == "render":
-            with lock:
-                running[0] += 1
-                seen["most"] = max(seen["most"], running[0])
             time.sleep(0.3)
             with lock:
-                running[0] -= 1
-        return original(step, target, env, cores, **kwargs)
+                running -= 1
+        return original(step, target, env, **kwargs)
 
     monkeypatch.setattr(flow, "run_step", run_step)
     assert flow.build_slot(SLOT)["disks"] == ALL
-    return seen["most"], seen["threads"], seen["cpus"]
+    return most, threads
 
 
-def test_renders_run_one_at_a_time_on_eight_cores_unless_set_otherwise(steps, monkeypatch):
-    most, threads, cpus = renders_at_once(steps, monkeypatch)
+def test_renders_run_one_at_a_time_with_eight_threads_by_default(steps, monkeypatch):
+    most, threads = renders_at_once(steps, monkeypatch)
     assert most == 1
     assert threads == {"render": (8, 8), "mosaic join": (8, 8), "mosaic encode": (8, 8)}
-    assert set(cpus.values()) == {8}
 
 
-def test_each_render_at_once_brings_eight_cores_of_its_own(steps, monkeypatch):
+def test_join_and_encode_use_the_combined_render_threads(steps, monkeypatch):
     monkeypatch.setenv("GEORING_PARALLEL_RENDERS", "2")
     settings.cache_clear()
-    most, threads, cpus = renders_at_once(steps, monkeypatch)
+    most, threads = renders_at_once(steps, monkeypatch)
     assert most == 2
     # A render keeps to eight threads; the join and the encode use all sixteen.
     assert threads == {"render": (8, 8), "mosaic join": (16, 16), "mosaic encode": (16, 16)}
-    assert set(cpus.values()) == {16}  # every step may run on any of the sixteen
 
 
 def test_a_position_added_to_the_satellite_set_is_lacking_from_the_slots_built_before(

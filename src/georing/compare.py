@@ -421,12 +421,12 @@ def select(names: list[str], set_name: str | None) -> list[ComparisonScene]:
 def tool_options(parser: argparse.ArgumentParser) -> None:
     """Add the options of the tools that render Disks here: this one and ``georing-fit-colour``."""
     parser.add_argument("--work", type=Path, default=Path("work"))
-    parser.add_argument("--cores", type=int, default=8)
+    parser.add_argument("--cores", type=int, default=8, help="Dask worker threads (default: 8)")
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
 
 
 def tool_environment(work: Path, cores: int, env_file: Path, lights: bool = False) -> None:
-    """Set this process up to render as a step does (``georing.step``), on ``cores`` CPUs.
+    """Set this process up to render as a step does (``georing.step``), with ``cores`` Dask threads.
 
     The static files are fetched if missing, under the ``static_dir``
     setting or else ``<work>/static``, and ``env_file``'s secrets go into the
@@ -439,7 +439,6 @@ def tool_environment(work: Path, cores: int, env_file: Path, lights: bool = Fals
     from georing.static import fetch_static
     from georing.step import runtime_env
 
-    os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:cores])
     static = settings().static if settings().static_dir else work / "static"
     fetch_static(str(static))
     secrets = load_dotenv(env_file)

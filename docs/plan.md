@@ -320,15 +320,16 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   a flow of its own at first; that put a second flow on the server whose runs
   built nothing. Beside the hourly run there is room for one or two caught-up
   Slots an hour.
-- **Renders run one at a time,** in the order their Disks arrive, so a late
-  Disk does not hold up the others. Each render uses all eight cores, so two
-  at once would finish no sooner, and the Meteosat render peaks at 20 to 22 GB.
-  Meteosat-9's render takes 7 to 48 s in the stack.
-  On a larger machine the setting `parallel_renders`
-  (`GEORING_PARALLEL_RENDERS` in `.env`) runs several at once. The worker
-  then uses eight cores for each, as one pool: a render keeps to eight
-  threads, the join and encode use them all. The compose file sets no CPU or
-  memory limit: every step pins itself to that pool.
+- **Renders run one at a time by default,** in the order their Disks arrive.
+  A render uses eight threads by default (`GEORING_CORES`). Meteosat's
+  render peaks at 20 to 22 GB. On a larger machine,
+  `GEORING_PARALLEL_RENDERS` lets the worker run several at once. The join
+  and encode use the combined thread count.
+- **Docker limits CPU time for the whole worker** with `GEORING_CPU_LIMIT`
+  (default 16 CPUs). Linux schedules the threads across the available CPUs.
+  Previously, two workers on one host both chose the first 16 logical CPUs
+  and left the other 16 mostly idle. The Prefect server has no CPU quota.
+  Compose sets no memory limit.
 - **No push notifications.** The AWS and EUMETSAT feeds exist but are not used.
 
 ### Catalogue and storage

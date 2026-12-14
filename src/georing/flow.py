@@ -109,8 +109,8 @@ def _lacking(cfg: Settings, disks: list[str]) -> list[str]:
     return [p for p in cfg.satellite_set if p not in disks]
 
 
-def _step(cfg: Settings, step: str, target: str, env: dict[str, str], timeout: timedelta = STEP_TIMEOUT, **kwargs):
-    return run_step(step, target, env, cfg.all_cores, timeout_s=timeout.total_seconds(), **kwargs)
+def _step(step: str, target: str, env: dict[str, str], timeout: timedelta = STEP_TIMEOUT, **kwargs):
+    return run_step(step, target, env, timeout_s=timeout.total_seconds(), **kwargs)
 
 
 @task
@@ -133,7 +133,6 @@ def download(position: str, slot: datetime, scratch: str, deadline: datetime) ->
     while True:
         try:
             lacking = _step(
-                cfg,
                 f"download {position}",
                 "georing.download:poll_disk",
                 {**_env(cfg, Path(scratch)), **secrets},
@@ -168,12 +167,11 @@ def city_lights() -> str:
     if not credentials:
         raise NoLogin(path)
     get_run_logger().info("Building the city lights at %s; this downloads 51 GB once", path)
-    return run_step(
+    return _step(
         "city lights",
         "georing.lights.cog:build_city_lights",
         {**runtime_env(cfg.static, 1), **credentials},
-        cfg.all_cores,
-        timeout_s=LIGHTS_TIMEOUT.total_seconds(),
+        timeout=LIGHTS_TIMEOUT,
         dest=str(path),
     )
 
@@ -186,9 +184,7 @@ def render(position: str, scratch: str) -> float:
     (`georing.render.missing_share`).
     """
     cfg = settings()
-    # A render keeps to its own share of the cores; others may run beside it.
     result = _step(
-        cfg,
         f"render {position}",
         "georing.render:render_disk",
         _env(cfg, Path(scratch), cfg.cores),
@@ -206,7 +202,6 @@ def join(sources: dict[str, str], slot: datetime, scratch: str) -> None:
     """Join the renders of the Slot into a lossless Mosaic on scratch."""
     cfg = settings()
     _step(
-        cfg,
         "mosaic join",
         "georing.mosaic:join_renderings",
         _env(cfg, Path(scratch)),
@@ -223,7 +218,6 @@ def encode(slot: datetime, scratch: str) -> None:
     """Write the Mosaic as the COG that is published, and check its tile layout."""
     cfg = settings()
     _step(
-        cfg,
         "mosaic encode",
         "georing.mosaic:encode_mosaic",
         _env(cfg, Path(scratch)),
@@ -280,7 +274,6 @@ def late_disks(before: datetime) -> dict[str, list[str]]:
     if not lacking:
         return {}
     return _step(
-        cfg,
         "late disks",
         "georing.download:disks_available",
         {**runtime_env(cfg.static, 1), **secrets},

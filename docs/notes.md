@@ -1351,6 +1351,12 @@ client to one version: a client newer than a self-hosted server is unsupported.
 - The worker needs `PREFECT_API_URL=http://<server>:4200/api`. Leave
   `PREFECT_API_KEY` unset against a self-hosted server, or requests fail
   with 401.
+- On the 32-thread host on 2026-12-14, the test and production workers
+  both chose CPUs 0–15. All four active render processes were confined
+  to those CPUs. With `GEORING_CPU_LIMIT=16` in an isolated Compose run,
+  both GOES renders could use all 32 logical CPUs. The worker's
+  `/sys/fs/cgroup/cpu.max` read `1600000 100000` and `cpu.stat` recorded
+  throttling. The two renders share one quota.
 - `prefect worker start --pool <name> --type process` creates the pool if it
   is missing. `worker.sh` creates it earlier, before `prefect deploy`, and
   the `catch-up` queue with it. `--limit 1` makes the worker take one flow

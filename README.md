@@ -74,7 +74,7 @@ less than 40 GB free. A Slot is about 3 GB of download and takes about 20
 minutes to build.
 
 ```bash
-cp .env.example .env        # then put in the EUMETSAT key and the Earthdata login
+cp .env.example .env        # add the credentials and set GEORING_CPU_LIMIT on hosts below 16 CPUs
 mkdir -p out
 docker compose up -d --build
 ```
@@ -108,7 +108,14 @@ that matter most:
 | `GEORING_OUTPUT_URL` | where products go: empty for `./out`, or `s3://bucket/prefix` |
 | `GEORING_S3_ENDPOINT_URL`, `GEORING_S3_ACCESS_KEY_ID`, `GEORING_S3_SECRET_ACCESS_KEY` | the bucket, on AWS or a service that speaks S3, such as Cloudflare R2 |
 | `GEORING_PARALLEL_RENDERS` | renders at once; two want 16 CPUs and 64 GB |
+| `GEORING_CPU_LIMIT` | Docker CPU quota for the entire worker, default 16 |
 | `GEORING_REBUILD_LATE` | `false` stops the run of the hour from rebuilding earlier Slots that lack a Disk; `georing-backfill` still does |
+
+Docker limits the worker's total CPU time and Linux chooses where its
+threads run. On an 8-CPU host set `GEORING_CPU_LIMIT=8`. A render uses
+`GEORING_CORES` threads (default 8), and the join and encode use
+`GEORING_CORES × GEORING_PARALLEL_RENDERS`. The quota applies across all
+these processes. Commands run outside Docker have no Compose quota.
 
 Every other setting, with its default and its meaning, is in
 [src/georing/settings.py](src/georing/settings.py). Each can be set as
