@@ -274,7 +274,9 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   all five Disks as whole.
 - **Scratch is removed when a run ends,** failed or not. What a run that was
   killed leaves is removed by a later run once nothing has touched it for
-  three hours.
+  three hours. Each attempt at a Slot has a scratch directory of its
+  own: until 2026-12-14 a second attempt in those three hours downloaded into
+  the first one's, and what that had left of a Disk was read with it.
 - **Late Disks:** after its own Slot, the run of the hour looks back over the
   last 48 Slots and queues a rebuild for each one that
   lacks a Disk its source now holds. A Slot with no Mosaic at all, whose run

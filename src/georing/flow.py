@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -281,8 +282,11 @@ def build_slot(slot: datetime | None = None, force: bool = False) -> dict:
 
     root = cfg.work_dir.resolve() / "scratch"
     _clear_stale_scratch(root)
-    scratch = root / stamp(slot)
-    (scratch / "tmp").mkdir(parents=True, exist_ok=True)
+    # A directory of its own for each attempt: what a killed one left of a
+    # Disk must not be read as part of the next one's.
+    root.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=f"{stamp(slot)}-", dir=root))
+    (scratch / "tmp").mkdir()
     try:
         free_gb = shutil.disk_usage(scratch).free / 1e9
         if free_gb < SCRATCH_NEEDED_GB:

@@ -78,7 +78,7 @@ def test_a_slot_renders_four_disks_and_publishes_a_mosaic_and_the_catalogue(step
     assert sorted(s for s in steps["steps"] if s.startswith("render")) == [f"render {p}" for p in ALL]
     assert json.loads((out / "latest.json").read_text())["slot"] == "2026-11-10T18:00:00Z"
     assert (out / "catalog.json").exists()
-    assert not (tmp_path / "work/scratch/20261110T1800Z").exists()
+    assert not list((tmp_path / "work/scratch").iterdir())
     # A download that hangs is stopped long before any other step would be.
     assert steps["timeouts"]["download goes-east"] == 300
     assert steps["timeouts"]["mosaic join"] == 1800
@@ -117,7 +117,7 @@ def test_a_run_that_fails_for_the_city_lights_leaves_no_scratch_behind_its_downl
     monkeypatch.setattr(flow, "run_step", run_step)
     with pytest.raises(NoLogin):
         flow.build_slot(SLOT)
-    assert not (tmp_path / "work/scratch/20261110T1800Z").exists()
+    assert not list((tmp_path / "work/scratch").iterdir())
 
 
 def test_a_slot_that_is_done_is_not_built_again(steps):
@@ -289,7 +289,24 @@ def test_a_failed_run_leaves_no_scratch(steps, monkeypatch, tmp_path):
     monkeypatch.setattr(flow, "run_step", run_step)
     with pytest.raises(StepFailed):
         flow.build_slot(SLOT)
-    assert not (tmp_path / "work/scratch/20261110T1800Z").exists()
+    assert not list((tmp_path / "work/scratch").iterdir())
+
+
+def test_each_attempt_at_a_slot_downloads_into_a_scratch_of_its_own(steps, monkeypatch, tmp_path):
+    left = tmp_path / "work/scratch/20261110T1800Z/himawari"
+    left.mkdir(parents=True)
+    (left / "HS_H09_20261110_1800_B13_FLDK_R20_S0110.DAT.bz2").write_bytes(b"cut short")
+    original, dests = flow.run_step, []
+
+    def run_step(step, *args, **kwargs):
+        if step.startswith("download"):
+            dests.append(Path(kwargs["dest"]))
+        return original(step, *args, **kwargs)
+
+    monkeypatch.setattr(flow, "run_step", run_step)
+    flow.build_slot(SLOT)
+    assert dests and all(left.parent not in d.parents for d in dests)
+    assert len({d.parent for d in dests}) == 1
 
 
 def test_scratch_left_by_a_run_that_died_is_removed(steps, tmp_path):
