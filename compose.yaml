@@ -7,7 +7,7 @@
 # bucket's key and secret come from .env too (see .env.example).
 services:
   server:
-    image: prefecthq/prefect:3.9.2-python3.14
+    image: prefecthq/prefect:3.9.8-python3.14
     command: prefect server start --host 0.0.0.0
     environment:
       # SQLite under /data; flow runs and events are pruned, or they grow without limit.

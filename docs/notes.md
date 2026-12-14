@@ -1338,8 +1338,8 @@ the high-cloud layer can ignore.
 
 ## Prefect
 
-Version 3.9.2 (2026-11-06). Pin the server image, the worker image and the
-client to one version: a client newer than a self-hosted server is unsupported.
+Version 3.9.8 (2026-12-10). Pin the server image, the worker image and the
+client to one version. A client newer than a self-hosted server is unsupported.
 
 **Compose**
 - A single `prefect server start` container runs the API and the background
@@ -1347,7 +1347,13 @@ client to one version: a client newer than a self-hosted server is unsupported.
   fires, queued runs start and priorities between work queues hold. The
   official compose file splits them and adds Redis.
 - Official guide: <https://www.prefect.io/docs/v3/how-to-guides/self-hosted/docker-compose>.
-- Images: `prefecthq/prefect:3.9.2-python3.14`.
+- Server image: `prefecthq/prefect:3.9.8-python3.14`.
+- On 2026-12-14 we reproduced the worker heartbeat errors on a temporary
+  SQLite database. When another connection wrote between the work pool
+  read and the heartbeat write, all five attempts on 3.9.2 failed with
+  `SQLITE_BUSY_SNAPSHOT`. All five succeeded on 3.9.8. Since
+  [3.9.5](https://github.com/PrefectHQ/prefect/pull/23953), Prefect takes
+  the write lock before reading the work pool.
 - The worker needs `PREFECT_API_URL=http://<server>:4200/api`. Leave
   `PREFECT_API_KEY` unset against a self-hosted server, or requests fail
   with 401.
