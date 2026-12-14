@@ -288,12 +288,12 @@ pyspectral 0.14.3 and pyorbital 1.14.0.
 
 **Recipe**
 
-The Comparison scenes come in two sets. The **tuning set** (2026-11-10, and
-four scenes from 15 to 19 November for a low sun and the limbs) is what
-curves are read off and what changes are looked at. The **holdout set**
-(2026-09-14, the oldest day SLIDER still held for the four satellites of
-then on 2026-11-11, and 2026-11-14 and 2026-10-01; at places no tuning scene
-covers) is only measured: no parameter
+The **tuning set** includes the scenes of 2026-11-10, four from 15 to
+19 November for a low sun, the limbs and glint, and two from 12 December
+for low cloud by night. It is what curves are read off and what changes
+are looked at. The **holdout set** now has two scenes on 2026-11-14,
+at places no tuning scene covers. Earlier figures for lost references
+are kept below. The holdout set is only measured. No parameter
 is fitted to it or adjusted against it by eye. `georing-compare --set
 holdout` runs it alone. The figures are the mean absolute difference from
 CIRA's GeoColor per channel (red, green, blue), in levels of 255, for

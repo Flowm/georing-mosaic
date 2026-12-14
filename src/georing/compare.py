@@ -19,7 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
+import tempfile
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -382,15 +382,26 @@ def main(argv: list[str] | None = None) -> int:
     work = args.work.resolve()
     out = args.out or work / "comparison" / args.recipe
     tool_environment(work, args.cores, args.env_file, lights=True)
-    # A scratch directory of this run's own, so that runs side by side do
-    # not clear each other's files.
-    tmp = work / "comparison" / "tmp" / str(os.getpid())
-    tmp.mkdir(parents=True, exist_ok=True)
-    os.environ["TMPDIR"] = str(tmp)
     out.mkdir(parents=True, exist_ok=True)
+    scratch = work / "comparison" / "tmp"
+    scratch.mkdir(parents=True, exist_ok=True)
+    previous = os.environ.get("TMPDIR")
+    # Leave the context before os._exit so unpacked segments are removed.
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        os.environ["TMPDIR"] = tmp
+        try:
+            _compare(select(args.scenes, args.set), args.recipe, work, out)
+        finally:
+            if previous is None:
+                del os.environ["TMPDIR"]
+            else:
+                os.environ["TMPDIR"] = previous
+    os._exit(0)  # without teardown, as a step leaves (georing.step)
 
-    for scene in select(args.scenes, args.set):
-        mine, win = ours(scene, args.recipe, work)
+
+def _compare(scenes: list[ComparisonScene], recipe: str, work: Path, out: Path) -> None:
+    for scene in scenes:
+        mine, win = ours(scene, recipe, work)
         theirs = reference(scene, win, work / "comparison" / "reference")
         _write_png(out / f"{scene.name}.png", np.concatenate([mine, theirs], axis=2))
         figures = {"set": scene.set, **difference(mine, theirs)}
@@ -399,11 +410,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{scene.name:<13}{scene.set:<8}{scene.position:<11}{scene.slot:%Y-%m-%d %H:%M}  "
               f"ours {figures['ours_mean']}  reference {figures['reference_mean']}  "
               f"|difference| {figures['mean_abs_difference']}  worst {channel} {worst}", flush=True)
-    print(f"\nSide by side, ours on the left: {out}")
-    # Leaving without teardown (see georing.step) also leaves the Himawari
-    # segments satpy unpacked, so clear them here.
-    shutil.rmtree(tmp, ignore_errors=True)
-    os._exit(0)
+    print(f"\nSide by side, ours on the left: {out}", flush=True)
 
 
 if __name__ == "__main__":
