@@ -6,6 +6,7 @@ so that a Slot downloads only satellite data.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
 import urllib.request
@@ -69,10 +70,11 @@ def fetch_static(static_dir: str) -> None:
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Fetch the static files into the directory the settings name."""
     from georing.settings import settings
 
+    argparse.ArgumentParser(description=main.__doc__).parse_args(argv)
     fetch_static(str(settings().static))
     print(f"The static files are in {settings().static}.")
     return 0

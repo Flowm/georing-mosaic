@@ -69,3 +69,11 @@ def test_georing_backfill_queues_the_range_it_is_given(monkeypatch, capsys):
     assert asked == {"start": datetime(2026, 11, 10, 4, tzinfo=UTC), "end": datetime(2026, 11, 10, 5, tzinfo=UTC),
                      "force": False}
     assert "Queued 2 Slots, 20261110T0400Z to 20261110T0500Z." in capsys.readouterr().out
+
+
+def test_static_help_does_not_download(monkeypatch, capsys):
+    monkeypatch.setattr(static, "fetch_static", lambda path: pytest.fail("unexpected download"))
+    with pytest.raises(SystemExit) as exit:
+        static.main(["--help"])
+    assert exit.value.code == 0
+    assert "Fetch the static files" in capsys.readouterr().out
