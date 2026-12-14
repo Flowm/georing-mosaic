@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 
+import numpy as np
 import pytest
 
 from georing import fit
@@ -22,10 +23,8 @@ def test_a_fit_learns_from_some_slots_and_measures_others(argv, said, capsys):
     assert said in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("failure", ["empty", "nonfinite", "degenerate", "evaluate", "write"])
-def test_failed_fit_preserves_the_recipe_table(tmp_path, monkeypatch, failure):
-    import numpy as np
-
+@pytest.fixture
+def fit_pixels(tmp_path, monkeypatch):
     from georing import compare
 
     original = tmp_path / "table.npz"
@@ -33,7 +32,18 @@ def test_failed_fit_preserves_the_recipe_table(tmp_path, monkeypatch, failure):
     monkeypatch.setattr(fit, "TABLE", original)
     monkeypatch.setattr(fit.os, "_exit", lambda code: pytest.fail("unexpected exit"))
     monkeypatch.setattr(compare, "tool_environment", lambda *args: None)
-    x = np.random.default_rng(42).uniform(1, 100, (3, 500))
+    return np.random.default_rng(42).uniform(1, 100, (3, 500))
+
+
+@pytest.mark.parametrize("failure, message", [
+    ("empty", "nonempty triples"),
+    ("nonfinite", "Non-finite training pixels"),
+    ("degenerate", "Too few independent pixel pairs"),
+    ("evaluate", "evaluation failed"),
+    ("write", "disk full"),
+])
+def test_failed_fit_preserves_the_recipe_table(tmp_path, monkeypatch, fit_pixels, failure, message):
+    x = fit_pixels
     if failure == "empty":
         x = x[:, :0]
     elif failure == "nonfinite":
@@ -52,6 +62,18 @@ def test_failed_fit_preserves_the_recipe_table(tmp_path, monkeypatch, failure):
 
         monkeypatch.setattr(np, "savez_compressed", fail_write)
     monkeypatch.setattr(fit, "pairs", lambda *args: (x, x))
-    with pytest.raises((ValueError, OSError)):
+    with pytest.raises((ValueError, OSError), match=message):
         fit.main(["--work", str(tmp_path), "--meteosat-0", "2026-11-10T09"])
-    assert original.read_bytes() == b"previous"
+    assert fit.TABLE.read_bytes() == b"previous"
+
+
+def test_a_successful_fit_replaces_the_table_after_evaluation(tmp_path, monkeypatch, fit_pixels):
+    monkeypatch.setattr(fit, "pairs", lambda *args: (fit_pixels, fit_pixels))
+    exits = []
+    monkeypatch.setattr(fit.os, "_exit", exits.append)
+    fit.main(["--work", str(tmp_path), "--meteosat-0", "2026-11-10T09", "--check", "2026-11-10T13"])
+    assert exits == [0]
+    with np.load(fit.TABLE) as saved:
+        assert saved["centres"].shape == (3, fit.BINS)
+        assert saved["table"].shape == (3, fit.BINS, fit.BINS, fit.BINS)
+        assert np.isfinite(saved["table"]).all()
