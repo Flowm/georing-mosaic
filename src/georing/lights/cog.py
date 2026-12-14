@@ -120,11 +120,16 @@ def build_city_lights(dest: str, secrets: dict[str, str] | None = None, threads:
         tiles = out.with_name(out.stem + ".tiles")
         tiles.mkdir(exist_ok=True)
         files = list_tiles()
-        if any(not _tile_path(f["name"], tiles).exists() for f in files):
+        # A partial listing would turn missing tiles into permanent open sea.
+        paths = [_tile_path(f["name"], tiles) for f in files]
+        expected = {tiles / f"h{h:02d}v{v:02d}.tif" for h in range(36) for v in range(1, 16)}
+        if len(paths) != len(expected) or set(paths) != expected:
+            raise ValueError(f"Expected {len(expected)} distinct tiles of {PRODUCT} for {YEAR}, h00–35 v01–15")
+        if any(not path.exists() for path in paths):
             token = earthdata_token(user, password)
             with ThreadPoolExecutor(threads) as pool:
                 list(pool.map(lambda f: _tile(f, tiles, token), files))
-        write_cog([_tile_path(f["name"], tiles) for f in files], out, threads)
+        write_cog(paths, out, threads)
         shutil.rmtree(tiles)
     return dest
 

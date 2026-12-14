@@ -225,3 +225,25 @@ def test_the_lights_come_on_after_sunset_the_bright_ones_first():
     np.testing.assert_allclose(out.sel(bands="L").values[0], [0.1, 100 * 10**-1.5, 100.0, 2 * 10**-1.5], rtol=1e-5)
     np.testing.assert_array_equal(out.sel(bands="A").values, 1)
     assert out.dtype == np.float32 and out.attrs["dusk"] == (84, 96)
+
+
+@pytest.mark.parametrize("problem", ["empty", "missing", "duplicate", "extra", "wrong-row"])
+def test_a_bad_listing_cannot_become_the_permanent_city_lights(tmp_path, monkeypatch, problem):
+    files = [{"name": f"VJ146A4.A2025001.h{h:02d}v{v:02d}.002.test.h5"}
+             for h in range(36) for v in range(1, 16)]
+    if problem == "empty":
+        files.clear()
+    elif problem == "missing":
+        files.pop()
+    elif problem == "duplicate":
+        files[-1] = files[0]
+    elif problem == "extra":
+        files.append(files[0])
+    else:
+        files[-1]["name"] = files[-1]["name"].replace("v15", "v16")
+    monkeypatch.setattr(lights, "list_tiles", lambda: files)
+    monkeypatch.setattr(lights, "earthdata_token", lambda *args: pytest.fail("unexpected login"))
+    dest = lights.lights_path(tmp_path)
+    with pytest.raises(ValueError, match="540 distinct tiles"):
+        lights.build_city_lights(str(dest), dict.fromkeys(lights.LOGIN, "test"))
+    assert not dest.exists()

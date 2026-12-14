@@ -196,6 +196,8 @@ With the 85° limb limit, on a grid of 0.25° between 85°S and 85°N:
   `VJ146A4.A2025001.hHHvVV.002.<made>.h5`, 10° × 10° each (h east from
   180°W, v south from 90°N), 51 GB in all, listed without a login at
   `https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/details/allData/5200/VJ146A4/2025/001`.
+- On 2026-12-14 the 2025 listing had every pair of h00–35 and v01–15
+  exactly once. The build checks these coordinates before fetching tiles.
 - Each tile has 28 layers (Black Marble User Guide, collection 2.0, table
   11). The Recipe keeps `AllAngle_Composite_Snow_Free` (float32, fill
   −999.9; below 0.5 set to 0 by NASA) and `Land_Water_Mask` (0 land and
