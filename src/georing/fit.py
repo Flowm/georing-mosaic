@@ -27,6 +27,7 @@ import argparse
 import itertools
 import os
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -205,17 +206,24 @@ def fit(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     w = np.sqrt(weights(x))[:, None]
     coefficients = []
     for target in y / 100:
-        c, *_ = np.linalg.lstsq(a * w, target * w[:, 0], rcond=None)
+        c, _, rank, _ = np.linalg.lstsq(a * w, target * w[:, 0], rcond=None)
         residual = a @ c - target
         mad = 1.4826 * np.median(np.abs(residual - np.median(residual)))
-        keep = np.abs(residual) < 3 * mad
-        c, *_ = np.linalg.lstsq(a[keep] * w[keep], target[keep] * w[keep, 0], rcond=None)
+        if mad > 0:
+            keep = np.abs(residual) < 3 * mad
+            c, _, rank, _ = np.linalg.lstsq(a[keep] * w[keep], target[keep] * w[keep, 0], rcond=None)
+        if rank < a.shape[1]:
+            raise ValueError("Too few independent pixel pairs to fit the colour table")
         coefficients.append(c)
     return np.array(coefficients)
 
 
 def table(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return the bins' centres per band and the colour table, as ``ColourTable`` reads them."""
+    if x.shape != y.shape or x.ndim != 2 or x.shape[0] != 3 or not x.shape[1]:
+        raise ValueError("Expected matching, nonempty triples of pixel values")
+    if not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ValueError("Non-finite training pixels")
     edges = np.linspace(0, np.sqrt(TOP), BINS + 1) ** 2
     centres = np.tile((edges[1:] + edges[:-1]) / 2, (3, 1))
     coefficients = fit(x, y)
@@ -277,13 +285,19 @@ def main(argv: list[str] | None = None) -> int:
     x = np.concatenate([data[s, n][0] for n, slots in learnt.items() for s in slots], axis=1)
     y = np.concatenate([data[s, n][1] for n, slots in learnt.items() for s in slots], axis=1)
     centres, colour = table(x, y)
-    np.savez_compressed(TABLE, centres=centres, table=colour)
+    if not np.isfinite(colour).all():
+        raise ValueError("Non-finite fitted colours")
     print("\nMean |difference| from the neighbour in percent reflectance (red, green, blue):")
     print(f"  fitted on {x.shape[1]} pixels: {errors(x, y, centres, colour)}")
     for slot in args.check:
         for n in NEIGHBOURS:
             if data[slot, n][0].shape[1]:
                 print(f"  {slot:%Y-%m-%d %H:%M} {n} (only measured): {errors(*data[slot, n], centres, colour)}")
+    # Keep the Recipe usable if evaluation or the write fails.
+    with tempfile.TemporaryDirectory(dir=TABLE.parent) as tmp:
+        candidate = Path(tmp) / TABLE.name
+        np.savez_compressed(candidate, centres=centres, table=colour)
+        candidate.replace(TABLE)
     print(f"\nWritten to {TABLE}")
     sys.stdout.flush()
     os._exit(0)  # without teardown, as a step leaves (georing.step)
