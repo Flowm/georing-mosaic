@@ -143,3 +143,34 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
                 by["night"].append((zenith, rgba, rank, np.zeros((1, 1), np.float32)))
             joined = mosaic.mix(mosaic.blend(by["night"]), mosaic.blend(by["day"]), weight)
             assert row["share"][i] == pytest.approx(joined[0, 0, 0] / 255, abs=2 / 255)
+
+
+def test_cursor_reports_the_selection_in_use():
+    # Run the page's actual readout against the same core as the map.
+    script = CORE.with_name("index.html").read_text()
+    readout = script[script.index("  function updateReadout()"):script.index("  // ----- update loop")]
+    helpers = script[script.index("  const fmtLat"):script.index("  function buildChips")]
+    setup = """
+const C = require(process.argv[1]), SATS = C.SATELLITES, N = SATS.length, RAD = Math.PI / 180;
+const state = {cursor: {lat: 0, lon: 60}, enabled: SATS.map(() => true), glint: true, band: 'red'};
+const variant = () => !state.glint;
+const fields = {}, $ = id => fields[id] ??= {};
+const when = new Date("2026-12-09T00:00:00Z");
+const last = {when, sun: C.sunDirection(when), pos: SATS.map(s => C.positions(s, when)),
+              g: {step: 360, W: 1, H: 1, land: [0]}};
+"""
+    check = """
+updateReadout();
+const night = fields.readout.innerHTML;
+last.sun = [Math.sin(3 * RAD), Math.cos(3 * RAD), 0];
+state.cursor.lon = 0;
+updateReadout();
+console.log(JSON.stringify({night, fields}));
+"""
+    run = subprocess.run(["node", "-e", setup + helpers + readout + check, str(CORE)],
+                         capture_output=True, text=True, check=True)
+    data = json.loads(run.stdout)
+    assert "68.1°</td><td></td><td></td><td>68.1°" in data["night"]
+    assert data["fields"]["pixelRankLabel"]["textContent"] == "Night rank"
+    assert data["fields"]["rankLabel"]["textContent"] == "Day rank"
+    assert "day 50." in data["fields"]["where"]["textContent"]
