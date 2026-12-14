@@ -333,6 +333,19 @@ now.
 | limb-dawn | tuning | Meteosat, 02:00 (2026-11-16) | the Indian Ocean on MTG-I1's eastern limb at dawn | – | – | 21, 21, 20 |
 | h-limb-dusk | holdout | Meteosat, 21:00 (2026-11-14) | MTG-I1's western limb at dusk over Brazil and the South Atlantic | – | – | 10, 10, 10 |
 | h-lowsun | holdout | Meteosat, 13:00 (2026-11-14) | the North Atlantic under a low midday sun | – | – | 10, 12, 16 |
+| night-low-fci | tuning | Meteosat, 17:00 (2026-12-12) | low cloud by night off South Africa, seen 67° off vertical | – | – | 1, 1, 1 |
+| night-low-seviri | tuning | Meteosat-9, 17:00 (2026-12-12) | the same low cloud, seen at 39° | – | – | 7, 9, 12 |
+
+The last two show one place from both sides (44–60°E, 40–26°S). Where
+best-view selection hands it from Meteosat-9 to MTG-I1 by night, its low
+cloud brightened from about 55 to 150 levels on 2026-12-12 16:00 to 17:00.
+Against CIRA's GeoColor of the same satellite, MTG-I1's means are 61, 71,
+81 to CIRA's 62, 71, 81, Meteosat-9's 48, 51, 56 to 54, 60, 67. CIRA's two
+differ as ours do, so the jump is the two satellites'
+infrared, the slanted view counting the low cloud brighter, and not the
+Recipe of either. Ours of Meteosat-9 is darker than CIRA's, its sea near
+black where CIRA's is a bluish grey. CIRA had no MTG GeoColor from 15:00 to
+16:20 that day, so the scenes are of 17:00.
 
 The five scenes whose reference was lost were dropped from `georing-compare`
 on 2026-11-18; their rows keep the figures last measured. Exact figures are

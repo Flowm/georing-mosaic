@@ -466,6 +466,13 @@ reading".
 
 ## Open items
 
+- **Meteosat-9's night is darker than CIRA's.** On night-low-seviri
+  (2026-12-12 17:00) its low cloud and sea are 7–12 levels darker than
+  CIRA's GeoColor of Meteosat-9, while MTG-I1's matches CIRA's within 1–2.
+  Where best-view selection hands a place between the two by night, the
+  low cloud jumps in brightness; part of that is the satellites' infrared
+  (CIRA's two differ too), part this. Look at the night layer's constants
+  for SEVIRI against night-seviri and night-low-seviri.
 - **EUMETSAT licence.** Confirm the reading in ADR 0002 with EUMETSAT before
   the product is public. The policy lists hourly SEVIRI data, Meteosat-9's
   among them, as Core data like FCI's (notes, "Licences and attribution").

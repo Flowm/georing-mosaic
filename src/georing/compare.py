@@ -122,6 +122,14 @@ COMPARISON_SCENES = (
     # The sun's reflection south of India, which the colour table made beige.
     ComparisonScene("glint-seviri", "meteosat-iodc", _slot(19, 3), (72, -22, 98, 2),
                     "the sun's reflection on the Indian Ocean south of India"),
+    # Low cloud by night that MTG-I1, 67 degrees off vertical, shows bright
+    # and Meteosat-9, at 39, dim: best-view selection gives the place to
+    # MTG-I1, and on 2026-12-12 from 16:00 it turned from about 55 to 150
+    # levels as it did. Which of the two is right is judged here.
+    ComparisonScene("night-low-fci", "meteosat-0", _slot(12, 17, month=12), (44, -40, 60, -26),
+                    "low cloud by night off South Africa, as MTG-I1 sees it from far off"),
+    ComparisonScene("night-low-seviri", "meteosat-iodc", _slot(12, 17, month=12), (44, -40, 60, -26),
+                    "the same low cloud by night, as Meteosat-9 sees it steeply"),
     # The holdout set: another day, other places. SLIDER no longer held the
     # references of five, two of Himawari, the day of FCI and its warm night,
     # when they were first kept, and they were dropped. On 2026-12-10 it no
