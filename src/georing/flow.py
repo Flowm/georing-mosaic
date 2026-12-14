@@ -96,6 +96,16 @@ def _askable(cfg: Settings) -> list[str]:
     return [p for p in cfg.satellite_set if secrets or not isinstance(by_position(p), InDataStore)]
 
 
+def _lacking(cfg: Settings, disks: list[str]) -> list[str]:
+    """Return the positions of the Satellite set that a Mosaic of ``disks`` lacks.
+
+    Every question of what a Slot lacks is answered here, against the
+    Satellite set as it is now and not an Item's ``georing:missing_disks``:
+    a position added since is lacking too.
+    """
+    return [p for p in cfg.satellite_set if p not in disks]
+
+
 def _step(cfg: Settings, step: str, target: str, env: dict[str, str], timeout: timedelta = STEP_TIMEOUT, **kwargs):
     return run_step(step, target, env, cfg.all_cores, timeout_s=timeout.total_seconds(), **kwargs)
 
@@ -195,7 +205,7 @@ def encode(slot: datetime, scratch: str) -> None:
 def publish(slot: datetime, disks: list[str], scratch: str, partial: dict[str, float]) -> None:
     """Put the Mosaic in the store, and its Item beside it."""
     cfg = settings()
-    missing = [p for p in cfg.satellite_set if p not in disks]
+    missing = _lacking(cfg, disks)
     Catalogue(cfg.store).publish(slot, Path(f"{scratch}/{mosaic_id(slot)}.tif"), disks, missing, partial)
 
 
@@ -230,12 +240,9 @@ def late_disks(before: datetime) -> dict[str, list[str]]:
     oldest = min((slot for slot in slots if items[slot]), default=None)
     lacking = {}
     for slot in slots:
-        if items[slot]:
-            missing = items[slot]["properties"]["georing:missing_disks"]
-        elif oldest and slot > oldest and before - slot <= RETRY_UNBUILT:
-            missing = cfg.satellite_set
-        else:
+        if not items[slot] and not (oldest and slot > oldest and before - slot <= RETRY_UNBUILT):
             continue
+        missing = _lacking(cfg, items[slot]["properties"]["georing:disks"] if items[slot] else [])
         if wanted := [p for p in missing if p in askable]:
             lacking[slot.isoformat()] = wanted
     if not lacking:
@@ -268,7 +275,7 @@ def build_slot(slot: datetime | None = None, force: bool = False) -> dict:
     catalogue = Catalogue(cfg.store)
     done = catalogue.mosaic(slot)
     previous = done["properties"]["georing:disks"] if done else []
-    if done and not force and all(p in previous for p in cfg.satellite_set):
+    if done and not force and not _lacking(cfg, previous):
         log.info("Slot %s is done", stamp(slot))
         return {"slot": slot.isoformat(), "built": False, "disks": previous}
 
@@ -346,7 +353,7 @@ def _build(
     # it stops there, before downloading and rendering the Disks it has: a
     # source that is down must not cost a run of half an hour every hour.
     arrived: list[str] = []
-    lacking = [p for p in cfg.satellite_set if p not in previous] if previous and not force else []
+    lacking = _lacking(cfg, previous) if previous and not force else []
     for finished, position in fetch(lacking).items():
         # What is missing, or what the task failed with.
         if (outcome := finished.result(raise_on_failure=False)) is not None:
@@ -445,7 +452,7 @@ def backfill(start: datetime, end: datetime | None = None, force: bool = False) 
     while slot >= first:
         item = catalogue.mosaic(slot)
         # A Disk whose source cannot be asked would only be missed again.
-        if force or not item or any(p in askable for p in item["properties"]["georing:missing_disks"]):
+        if force or not item or any(p in askable for p in _lacking(cfg, item["properties"]["georing:disks"])):
             # Asking again later queues again; a retry of this call does not.
             _queue(slot, f"backfill-{stamp(slot)}-{asked:%Y%m%dT%H%M%S}", force)
             queued.append(stamp(slot))

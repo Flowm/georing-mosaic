@@ -529,3 +529,19 @@ def test_each_render_at_once_brings_eight_cores_of_its_own(steps, monkeypatch):
     # A render keeps to eight threads; the join and the encode use all sixteen.
     assert threads == {"render": (8, 8), "mosaic join": (16, 16), "mosaic encode": (16, 16)}
     assert set(cpus.values()) == {16}  # every step may run on any of the sixteen
+
+
+def test_a_position_added_to_the_satellite_set_is_lacking_from_the_slots_built_before(steps, queued, hourly, monkeypatch):
+    monkeypatch.setenv("GEORING_SATELLITE_SET", json.dumps(ALL[:4]))
+    settings.cache_clear()
+    flow.build_slot(at(17))                                      # whole, for four
+    item = json.loads((Path(os.environ["GEORING_OUTPUT_URL"]) / "mosaic/2026/11/10/georing_mosaic_20261110T1700Z.json").read_text())
+    assert item["properties"]["georing:missing_disks"] == []
+
+    monkeypatch.setenv("GEORING_SATELLITE_SET", json.dumps(ALL))
+    settings.cache_clear()
+    assert flow.backfill(at(17), at(17)) == ["20261110T1700Z"]
+    queued.clear()
+    flow.build_slot()
+    assert steps["asked"] == {at(17).isoformat(): ["meteosat-iodc"]}
+    assert [c["slot"] for c in queued] == [at(17).isoformat()]

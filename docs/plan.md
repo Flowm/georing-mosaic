@@ -289,6 +289,12 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   process. The setting `rebuild_late` (`GEORING_REBUILD_LATE=false`) turns
   the looking back off, for a source's outage; a backfill then fetches what
   is lacking.
+- **What a Slot lacks is read against the Satellite set as it is now:** the
+  positions in it that its Item's `georing:disks` does not name. The run of
+  a Slot, the look-back and a backfill all ask so (`flow._lacking`). Until
+  2026-12-14 the look-back and a backfill read the Item's
+  `georing:missing_disks`, so a Slot built whole before a position was added
+  was never rebuilt for it, while its own run would have been.
 - **One flow run at a time:** the worker starts with `--limit 1`.
 - **Catching up never holds up the Slot of the hour.** Rebuilds and backfilled
   Slots wait in a work queue of their own, `catch-up`, which the worker serves
