@@ -182,80 +182,34 @@
     return { across, along: across / c, size: across / Math.sqrt(c), slant: slant / 1000 };
   }
 
-  // Seam rules. Best-view selection is "pixel" at gamma 1 (SELECTION_RULE, ADR 0007,
-  // georing.mosaic.seam_rank); the others are variants tried against it,
-  // which the selection does not have. Each gives the rank a view counts at,
-  // glint penalty included. A satellite's `coarse` is its colour pixel in km
-  // against the others' 1 km (satellites.Satellite.pixel_km; Meteosat-9: 3).
-  //   pixel     the angle at which a pixel 1 / coarse ** gamma as large
-  //             would be as large: cos(rank) = cos(angle) / coarse ** gamma
-  //   steepest  the view angle alone (the selection from 2026-11-18 to 11-25)
-  //   floor     a coarse view never counts below `floor` degrees:
-  //             rank = max(angle + glint, floor)
-  //   dayfloor  the floor while the sun is up: full above `sunHigh`
-  //             degrees of sun, none below `sunLow`
-  //   offset    a coarse view counts `offset` degrees more slanted, and,
-  //             with `floor` above 0, no lower than the floor by day:
-  //             rank = r + day * max(floor - r, 0), r = angle + glint + offset
-  const RULES = {
-    pixel: "Pixel size in the rank (best-view selection at γ = 1)",
-    steepest: "Steepest view",
-    offset: "Offset, and a floor by day",
-    dayfloor: "Floor on the coarse view, by day",
-    floor: "Floor on the coarse view",
-  };
-  const SELECTION_RULE = { rule: "pixel", gamma: 1 };
-  const DEFAULT_RULE = { ...SELECTION_RULE, floor: 55, sunLow: 25, sunHigh: 40, offset: 5 };
-  const isSelection = (rule) => rule.rule === SELECTION_RULE.rule && rule.gamma === SELECTION_RULE.gamma;
-
-  // `sunUp` is the sine of the sun's elevation at the pixel.
   // seam_rank: the view angle at which a 1 km pixel is as large as this
-  // satellite's, before any penalty. A 1 km imager's is its view angle.
+  // satellite's, before any penalty. A 1 km imager's is its view angle. A
+  // satellite's `coarse` is its colour pixel in km against the others' 1 km
+  // (satellites.Satellite.pixel_km; Meteosat-9: 3).
   function pixelRank(sat, angle) {
     if (!sat.coarse) return angle;
     return Math.acos(Math.min(1, Math.max(-1, Math.cos(angle * RAD) / sat.coarse))) / RAD;
   }
 
-  function rankOf(rule, sat, angle, penalty, sunUp) {
-    const base = angle + penalty;
-    if (!rule || rule.rule === "steepest" || !sat.coarse) return base;
-    if (rule.rule === "pixel") {
-      const c = Math.cos(angle * RAD) / Math.pow(sat.coarse, rule.gamma);
-      return Math.acos(Math.min(1, Math.max(-1, c))) / RAD + penalty;
-    }
-    if (rule.rule === "offset") {
-      const r = base + rule.offset;
-      if (!(rule.floor > 0)) return r;
-      const lo = Math.sin(rule.sunLow * RAD), hi = Math.sin(rule.sunHigh * RAD);
-      const day = Math.min(1, Math.max(0, (sunUp - lo) / (hi - lo)));
-      return r + day * Math.max(rule.floor - r, 0);
-    }
-    let day = 1;
-    if (rule.rule === "dayfloor") {
-      const lo = Math.sin(rule.sunLow * RAD), hi = Math.sin(rule.sunHigh * RAD);
-      day = Math.min(1, Math.max(0, (sunUp - lo) / (hi - lo)));
-    }
-    return base + day * Math.max(rule.floor - base, 0);
-  }
-
   // blend's weights at one pixel, by day (with `penalty`) and by night
   // (without), mixed as the join mixes them: `weight` is the day's share
   // (penaltyWeight; 1 if not given). angle, penalty: one per satellite, NaN
-  // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG).
-  // `ranks`, if given, is each one's rank by day under a Seam rule (rankOf),
-  // and `nightRanks` without the penalty; without them, best-view
-  // selection's (SELECTION_RULE), for SATELLITES in their order. Writes each
-  // one's share into `share`; returns the index of the lowest rank (which
-  // side of the Seam) in the selection with the larger share, or -1 where
-  // nothing sees it.
+  // where it takes no part (dropped, or beyond MAX_VIEW_ZENITH_DEG), for
+  // SATELLITES in their order. Each ranks as pixelRank, plus its penalty by
+  // day. Writes each one's share into `share`; returns the index of the
+  // lowest rank (which side of the Seam) in the selection with the larger
+  // share, or -1 where nothing sees it.
   const dayShare = new Float64Array(16), nightShare = new Float64Array(16), noPenalty = new Float64Array(16);
-  function shares(angle, penalty, share, ranks, weight = 1, nightRanks) {
+  const nightRanks = new Float64Array(16), dayRanks = new Float64Array(16);
+  function shares(angle, penalty, share, weight = 1) {
     const n = angle.length;
-    if (!ranks) ranks = Array.from(angle, (a, i) => rankOf(SELECTION_RULE, SATELLITES[i], a, penalty[i], 0));
-    if (!(weight < 1)) return selection(angle, penalty, share, ranks);
-    if (!nightRanks) nightRanks = Array.from(angle, (a, i) => rankOf(SELECTION_RULE, SATELLITES[i], a, 0, 0));
+    for (let i = 0; i < n; i++) {
+      nightRanks[i] = pixelRank(SATELLITES[i], angle[i]);
+      dayRanks[i] = nightRanks[i] + penalty[i];
+    }
+    if (!(weight < 1)) return selection(angle, penalty, share, dayRanks);
     const night = selection(angle, noPenalty, nightShare, nightRanks);
-    const day = weight > 0 ? selection(angle, penalty, dayShare, ranks) : -1;
+    const day = weight > 0 ? selection(angle, penalty, dayShare, dayRanks) : -1;
     for (let i = 0; i < n; i++) share[i] = weight * (weight > 0 ? dayShare[i] : 0) + (1 - weight) * nightShare[i];
     return weight >= 0.5 ? day : night;
   }
@@ -291,7 +245,7 @@
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
-    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, penaltyWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares, RULES, SELECTION_RULE, DEFAULT_RULE, isSelection, rankOf,
+    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, penaltyWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

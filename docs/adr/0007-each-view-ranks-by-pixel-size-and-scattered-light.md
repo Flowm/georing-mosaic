@@ -191,5 +191,7 @@ with the rules as they stand on 2026-12-10:
   2026-12-12 to 12-13 it took 253–377 s, median 362 s. The
   haze penalty is worked out for every satellite that sees a chunk where the
   sun is up.
-- `docs/coverage/core.js` copies best-view selection (`SELECTION_RULE`,
-  `viewPenalty`).
+- `docs/coverage/core.js` copies best-view selection (`pixelRank`,
+  `viewPenalty`, `shares`). Until 2026-12-14 the page also offered the rules
+  tried against it (steepest view, floors, offsets) as variants; they were
+  removed with nothing in the join to match.

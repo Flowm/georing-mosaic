@@ -69,22 +69,6 @@
   .px-key .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
   .px-key .ticks span::before { content: ""; position: absolute; left: 50%; top: -5px; height: 4px; border-left: 1px solid var(--muted); }
   .px-key .cap { color: var(--ink-2); font-size: 12.5px; }
-  .rule-box { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
-  .rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-  .badge { font: 500 10.5px var(--font-data); letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-2); }
-  .badge.variant { color: var(--accent); border-color: var(--accent); }
-  .params { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; color: var(--ink-2); }
-  .params label { display: inline-flex; align-items: center; gap: 8px; }
-  .params input[type="range"] { width: min(180px, 45vw); }
-  .params input[type="number"] { width: 4.2em; font: 13px var(--font-data); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 4px; padding: 2px 4px; }
-  .params output { font: 13px var(--font-data); color: var(--ink); min-width: 3.2em; }
-  .params input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
-  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
-  .presets button { font: 12.5px var(--font-body); color: var(--ink-2); background: transparent; border: 1px solid var(--rule); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-  .presets button:hover { border-color: var(--muted); color: var(--ink); }
-  .presets button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: var(--bg); }
-  .presets button small { color: var(--accent); font-family: var(--font-data); font-size: 10.5px; margin-left: 6px; letter-spacing: .04em; text-transform: uppercase; }
-  .rule-text { margin: 0; color: var(--ink-2); font-size: 13px; max-width: 95ch; }
   .key .k-today { height: 0; border: 0; border-top: 2px dashed var(--ink); border-radius: 0; opacity: .7; }
   .bar .was { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
   .grid-note { color: var(--ink-2); margin: 0; font-size: 13px; }
@@ -208,6 +192,7 @@
     </div>
     <div class="toggles">
       <label><input type="checkbox" id="glint" checked> Glint and haze rule</label>
+      <label id="pToday" hidden><input type="checkbox" id="today" checked> Best-view selection's Seams</label>
       <label><input type="checkbox" id="feather" checked> Feather the Seams</label>
       <label><input type="checkbox" id="lines" checked> Seam lines</label>
     </div>
@@ -223,23 +208,6 @@
         </select>
       </label>
     </div>
-  </section>
-
-  <section class="rule-box" aria-labelledby="rule-h">
-    <div class="rule-head">
-      <h2 id="rule-h">Seam rule</h2>
-      <select id="rule" aria-label="Seam rule"></select>
-      <span class="badge" id="ruleBadge">best-view selection</span>
-    </div>
-    <div class="presets" id="presets" aria-label="Presets"></div>
-    <div class="params">
-      <label id="pOffset" hidden>Offset <input type="range" id="offset" min="0" max="20" step="1" value="5"><output id="offsetOut">5°</output></label>
-      <label id="pGamma" hidden>γ <input type="range" id="gamma" min="0" max="1" step="0.05" value="0.5"><output id="gammaOut">0.50</output></label>
-      <label id="pFloor" hidden>Floor <input type="range" id="floor" min="0" max="70" step="1" value="55"><output id="floorOut">55°</output></label>
-      <label id="pSun" hidden>Sun from <input type="number" id="sunLow" min="0" max="60" step="1" value="25">° to <input type="number" id="sunHigh" min="1" max="70" step="1" value="40">°</label>
-      <label id="pToday" hidden><input type="checkbox" id="today" checked> Show best-view selection's Seams</label>
-    </div>
-    <p class="rule-text" id="ruleText"></p>
   </section>
 
   <div class="sats" id="sats" aria-label="Satellites: click one to leave its Disk out"></div>
@@ -341,10 +309,11 @@
     cursor: { lat: 15.0, lon: 88.0 }, // the Bay of Bengal, sea a view facing the sun gives up sooner
     playing: false,
     mode: "sat", band: "red",
-    rule: { ...C.DEFAULT_RULE }, today: true,
+    today: true,
   };
-  // Best-view selection is its rank and its penalties: without either, a variant.
-  const variant = () => !C.isSelection(state.rule) || !state.glint;
+  // Without its glint and haze penalties the page shows a variant of
+  // best-view selection, and the selection's own Seams beside it.
+  const variant = () => !state.glint;
 
   // Pixel size, on a log scale from 0.5 to 12 km, in one blue ramp: light
   // is fine on a light page, dark is fine on a dark one.
@@ -466,7 +435,7 @@
     const { W, H } = g;
     const owners = new Int8Array(W * H);
     const todayOwners = variant() ? new Int8Array(W * H) : null;
-    const rk = new Float64Array(N), rkNight = new Float64Array(N), sh0 = new Float64Array(N), areaToday = new Float64Array(N);
+    const sh0 = new Float64Array(N), areaToday = new Float64Array(N);
     const glintMask = new Uint8ClampedArray(W * H * 4);
     const img = new ImageData(W, H);
     const px = img.data;
@@ -499,16 +468,11 @@
           for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) pb[i] = C.viewPenalty(cl, sl, co, so, sun, vec[i], a[i], 1 - g.land[k]);
           if (state.glint) p.set(pb);
         }
-        let owner;
+        const owner = C.shares(a, p, sh, pw);
         if (todayOwners) {
-          for (let i = 0; i < N; i++) {
-            rk[i] = C.rankOf(state.rule, SATS[i], a[i], p[i], sunUp);
-            rkNight[i] = C.rankOf(state.rule, SATS[i], a[i], 0, sunUp);
-          }
-          owner = C.shares(a, p, sh, rk, pw, rkNight);
-          todayOwners[k] = C.shares(a, pb, sh0, undefined, pwBase);
+          todayOwners[k] = C.shares(a, pb, sh0, pwBase);
           for (let i = 0; i < N; i++) areaToday[i] += sh0[i] * w;
-        } else owner = C.shares(a, p, sh, undefined, pw);
+        }
         owners[k] = owner;
         let r = 0, gg = 0, b = 0, top = 0;
         for (let i = 0; i < N; i++) {
@@ -765,7 +729,7 @@
     };
     st.area.forEach((v, i) => set(i, v, st.areaToday ? st.areaToday[i] : null));
     set("none", st.unseen);
-    $("shareSub").textContent = `Each satellite's weighted share of the surface${st.areaToday ? `, under ${C.RULES[state.rule.rule].toLowerCase()}; the tick is its share under best-view selection` : ""}. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
+    $("shareSub").textContent = `Each satellite's weighted share of the surface${st.areaToday ? ", without the glint and haze penalties; the tick is its share under best-view selection" : ""}. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
     const d = last.when;
     $("shareSlot").textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:00 UTC`;
   }
@@ -794,10 +758,9 @@
     }
     const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
     const pwBase = C.penaltyWeight(sunUp), pw = state.glint ? pwBase : 0;
-    const rk = Array.from(a, (z, i) => C.rankOf(state.rule, SATS[i], z, p[i], sunUp));
-    const rkNight = Array.from(a, (z, i) => C.rankOf(state.rule, SATS[i], z, 0, sunUp));
-    const owner = C.shares(a, p, sh, rk, pw, rkNight);
-    const ownerToday = variant() ? C.shares(a, pb, new Float64Array(N), undefined, pwBase) : owner;
+    const rk = Array.from(a, (z, i) => C.pixelRank(SATS[i], z) + p[i]);
+    const owner = C.shares(a, p, sh, pw);
+    const ownerToday = variant() ? C.shares(a, pb, new Float64Array(N), pwBase) : owner;
     const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
     const weighed = !state.glint ? "" : pw >= 1 ? "" : pw > 0 ? ` · penalties at ${pct(pw)}` : " · no penalties (night layer)";
     $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · ${surface} · sun ${sunElev.toFixed(0)}°${weighed}`;
@@ -839,7 +802,7 @@
       const why = (i) => (gl[i] >= hz[i] ? "the sun's glint" : "haze in its slanted, sunlit view");
       if (seen.length > 1) {
         if (finest !== steepest) verdict += ` ${name(steepest)} sees it most steeply, but ${name(finest)}'s finer pixel ranks lower.`;
-        if (C.isSelection(state.rule) && finest !== owner) verdict += ` ${name(finest)} gives way to ${name(owner)}: ${why(finest)} adds ${p[finest].toFixed(0)}° to its rank.`;
+        if (finest !== owner) verdict += ` ${name(finest)} gives way to ${name(owner)}: ${why(finest)} adds ${p[finest].toFixed(0)}° to its rank.`;
         else if (p[owner] > 0.05) verdict += ` ${name(owner)} sees ${why(owner)} here (+${p[owner].toFixed(0)}°), yet still ranks lowest.`;
       }
     }
@@ -871,68 +834,14 @@
   // ----- inputs ----------------------------------------------------------
   $("date").addEventListener("change", (e) => { if (e.target.value) { state.date = e.target.value; schedule(); } });
   $("hour").addEventListener("input", (e) => { state.hour = Number(e.target.value); schedule(); });
-  $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; describeRule(); schedule(); });
-  $("feather").addEventListener("change", (e) => { state.feather = e.target.checked; schedule(); });
-  $("lines").addEventListener("change", (e) => { state.lines = e.target.checked; schedule(); });
-  function describeRule() {
-    const r = state.rule;
-    const texts = {
-      steepest: "A variant: each view ranks by its view angle alone, plus best-view selection's glint and haze penalties. From 18 to 25 November the selection ranked this way, with a 20° glint penalty and no haze (ADR 0005).",
-      pixel: C.isSelection(r)
-        ? "This is best-view selection (ADR 0007). Each view ranks as the angle at which a 1 km pixel would be as large as its own, cos(rank) = cos(view angle) / pixel km, plus a penalty for the glint and haze it sees. A finer view wins while it is clear; where glint or haze makes it worse, Meteosat-9's coarser steep view takes over."
-        : `A variant: each view ranks as the angle at which a pixel ${r.gamma === 0 ? "" : `${(3 ** r.gamma).toFixed(2)}× finer `}would be as large, cos(rank) = cos(view angle) / 3^γ for Meteosat-9's 3 km against the others' 1 km. γ 1 is best-view selection; γ 0 the steepest view.`,
-      floor: `A variant: Meteosat-9's rank, glint included, never counts below ${r.floor}°, so a finer neighbour takes what it sees within ${r.floor}°; beyond that the steepest view decides.`,
-      dayfloor: `A variant: the floor of ${r.floor}° on Meteosat-9's rank applies while the sun is up: in full above ${r.sunHigh}°, faded out by ${r.sunLow}°. At dawn, dusk and night the steepest view decides.`,
-      offset: `A variant: Meteosat-9's view counts ${r.offset}° more slanted than it is, day and night, so where two satellites look in at about the same angle the one with finer pixels wins.` +
-        (r.floor > 0 ? ` By day its rank also counts no lower than ${r.floor}°, so a finer neighbour takes what it sees within ${r.floor}°: in full with the sun above ${r.sunHigh}°, none below ${r.sunLow}°.` : ""),
-    };
-    $("ruleText").textContent = texts[r.rule] + (state.glint ? "" : " The glint and haze rule is off: this goes without its penalties, so it is a variant.");
-    $("ruleBadge").textContent = variant() ? "variant, not in use" : "best-view selection";
-    $("ruleBadge").classList.toggle("variant", variant());
-    $("pGamma").hidden = r.rule !== "pixel";
-    $("pOffset").hidden = r.rule !== "offset";
-    $("pFloor").hidden = !(r.rule === "floor" || r.rule === "dayfloor" || r.rule === "offset");
-    $("pSun").hidden = !(r.rule === "dayfloor" || (r.rule === "offset" && r.floor > 0));
-    $("offsetOut").textContent = `${r.offset}°`;
-    document.querySelectorAll("#presets button").forEach((b, i) => {
-      const p = PRESETS[i].rule;
-      b.setAttribute("aria-pressed", String(Object.keys(p).every((k) => state.rule[k] === p[k])));
-    });
+  $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; showToday(); schedule(); });
+  function showToday() {
     $("pToday").hidden = !variant();
     $("kToday").hidden = !(variant() && state.today);
-    $("gammaOut").textContent = r.gamma.toFixed(2);
-    $("floorOut").textContent = r.floor > 0 ? `${r.floor}°` : "none";
   }
-  // Presets: best-view selection and the rules being weighed against it.
-  const PRESETS = [
-    { label: "Best-view selection", rule: { rule: "pixel", gamma: 1 } },
-    { label: "Steepest view", note: "until 25 Nov", rule: { rule: "steepest" } },
-    { label: "Offset 5° and floor 55° by day", rule: { rule: "offset", offset: 5, floor: 55, sunLow: 25, sunHigh: 40 } },
-    { label: "Offset 5°", rule: { rule: "offset", offset: 5, floor: 0 } },
-    { label: "Floor 55° by day", rule: { rule: "dayfloor", floor: 55, sunLow: 25, sunHigh: 40 } },
-  ];
-  function syncInputs() {
-    const r = state.rule;
-    $("rule").value = r.rule; $("gamma").value = r.gamma; $("floor").value = r.floor; $("offset").value = r.offset;
-    $("sunLow").value = r.sunLow; $("sunHigh").value = r.sunHigh;
-  }
-  $("presets").innerHTML = PRESETS.map((p, i) => `<button type="button" id="preset-${i}" aria-pressed="false">${p.label}${p.note ? `<small>${p.note}</small>` : ""}</button>`).join("");
-  PRESETS.forEach((p, i) => $(`preset-${i}`).addEventListener("click", () => {
-    state.rule = { ...C.DEFAULT_RULE, ...p.rule }; syncInputs(); describeRule(); schedule();
-  }));
-  $("rule").innerHTML = Object.entries(C.RULES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-  $("rule").addEventListener("change", (e) => { state.rule.rule = e.target.value; describeRule(); schedule(); });
-  $("gamma").addEventListener("input", (e) => { state.rule.gamma = Number(e.target.value); describeRule(); schedule(); });
-  $("floor").addEventListener("input", (e) => { state.rule.floor = Number(e.target.value); describeRule(); schedule(); });
-  $("offset").addEventListener("input", (e) => { state.rule.offset = Number(e.target.value); describeRule(); schedule(); });
-  const sunInput = () => {
-    let lo = Number($("sunLow").value), hi = Number($("sunHigh").value);
-    if (!(hi > lo)) hi = lo + 1;
-    state.rule.sunLow = lo; state.rule.sunHigh = hi; describeRule(); schedule();
-  };
-  $("sunLow").addEventListener("change", sunInput);
-  $("sunHigh").addEventListener("change", sunInput);
-  $("today").addEventListener("change", (e) => { state.today = e.target.checked; describeRule(); schedule(); });
+  $("feather").addEventListener("change", (e) => { state.feather = e.target.checked; schedule(); });
+  $("lines").addEventListener("change", (e) => { state.lines = e.target.checked; schedule(); });
+  $("today").addEventListener("change", (e) => { state.today = e.target.checked; showToday(); schedule(); });
   $("mode").addEventListener("change", (e) => { state.mode = e.target.value; updateKey(); schedule(); });
   $("band").addEventListener("change", (e) => { state.band = e.target.value; updateKey(); schedule(); });
 
@@ -1021,7 +930,7 @@
   }
   drawRankChart();
 
-  describeRule();
+  showToday();
   render(0.5);
   render(0.25);
 })();

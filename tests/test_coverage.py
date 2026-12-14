@@ -83,7 +83,7 @@ const rows = points.map(([lat, lon, water]) => {
   const penalty = positions.map((p, i) => C.viewPenalty(cl, sl, co, so, sun, C.satVector(p[1]), angle[i], water));
   const share = new Array(angle.length);
   const weight = C.penaltyWeight(cl * (sun[0] * co + sun[1] * so) + sun[2] * sl);
-  C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share, undefined, weight);
+  C.shares(angle.map((a) => (a <= C.MAX_VIEW_ZENITH_DEG ? a : NaN)), penalty, share, weight);
   return { angle, penalty, share, weight };
 });
 const positions = C.SATELLITES.map((s) => [s.position, C.positions(s, when)]);
