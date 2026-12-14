@@ -1,3 +1,4 @@
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -120,16 +121,22 @@ class FakeProduct:
         self.name, self.sensing_start = name, start.replace(tzinfo=None)
         self.entries = [f"{name}-BODY-{i:04d}.nc" for i in range(1, bodies + 1)]
 
+    def open(self, entry):
+        return io.BytesIO(entry.encode())
+
     def __str__(self):
         return self.name
 
 
-def data_store(monkeypatch, products: list[FakeProduct]):
+def data_store(monkeypatch, products: list[FakeProduct] | dict[str, list[FakeProduct]]):
     import sys
     import types
 
-    collection = types.SimpleNamespace(search=lambda dtstart, dtend: products)
-    store = types.SimpleNamespace(get_collection=lambda collection_id: collection)
+    def collection(collection_id):
+        found = products[collection_id] if isinstance(products, dict) else products
+        return types.SimpleNamespace(search=lambda dtstart, dtend: found)
+
+    store = types.SimpleNamespace(get_collection=collection)
     eumdac = types.SimpleNamespace(AccessToken=lambda credentials: None, DataStore=lambda token: store)
     monkeypatch.setitem(sys.modules, "eumdac", eumdac)
     monkeypatch.setenv("EUMETSAT_CONSUMER_KEY", "key")
@@ -145,5 +152,30 @@ def test_a_meteosat_scan_cut_short_is_passed_over_for_the_whole_one(monkeypatch)
         download._eumetsat_entries(download.by_position("meteosat-0"), SLOT)
 
     whole = FakeProduct("FCI-1C-RRAD-FDHSI-FD--x_C_EUMT_20261110181013", start, 40)
-    data_store(monkeypatch, [part, whole])
+    normal, high = download.by_position("meteosat-0").collections
+    data_store(monkeypatch, {normal: [part, whole], high: [FakeProduct("HRFI", start, 40)]})
     assert download.disk_available("meteosat-0", SLOT)
+
+
+@pytest.mark.parametrize("counts", [(39, 41), (40, 40)])
+def test_fci_needs_every_chunk_in_each_collection(monkeypatch, tmp_path, counts):
+    normal, high = download.by_position("meteosat-0").collections
+    first = FakeProduct("FDHSI", SLOT, counts[0])
+    if counts == (40, 40):
+        first.entries[-1] = first.entries[0]
+    data_store(monkeypatch, {normal: [first], high: [FakeProduct("HRFI", SLOT, counts[1])]})
+    assert not download.disk_available("meteosat-0", SLOT)
+    with pytest.raises(download.DiskMissing, match="chunks"):
+        download.download_disk("meteosat-0", SLOT.isoformat(), str(tmp_path))
+
+
+def test_a_republished_meteosat_disk_replaces_the_interrupted_one(monkeypatch, tmp_path):
+    normal, high = download.by_position("meteosat-0").collections
+    first = FakeProduct("FDHSI-1", SLOT, 40)
+    later = FakeProduct("FDHSI-2", SLOT, 40)
+    other = FakeProduct("HRFI", SLOT, 40)
+    data_store(monkeypatch, {normal: [first, later], high: [other]})
+    for entry in first.entries[:-1]:
+        (tmp_path / entry).touch()
+    download.download_disk("meteosat-0", SLOT.isoformat(), str(tmp_path))
+    assert {p.name for p in tmp_path.iterdir()} == set(later.entries + other.entries)

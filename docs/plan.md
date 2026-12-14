@@ -265,7 +265,8 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
 - **A Disk is whole when each of its files is there,** named by what it
   holds: each band of a GOES scan, each of the ten segments of each Himawari
   band, a product of the scan on the hour in each Meteosat collection that is
-  not cut short. Of two productions of one file the later is taken, and one
+  not cut short, with chunks 1 through 40 in each FCI collection or one
+  native file for SEVIRI. Of two productions of one file the later is taken, and one
   fetched in an earlier poll is removed. Until 2026-12-14 the files a pattern
   matched were counted, so two productions of one band could pass for a
   missing other, and a Meteosat scan both cut short (a `-PART-` product of

@@ -23,16 +23,27 @@ def download_disk(position: str, slot: str, dest: str) -> None:
     Files already present at their full size are kept. Raises ``DiskMissing``
     while the source does not hold the whole Disk.
     """
-    sat = by_position(position)
-    when = datetime.fromisoformat(slot)
     out = Path(dest)
     out.mkdir(parents=True, exist_ok=True)
+    _disk(position, datetime.fromisoformat(slot), out)
+
+
+def _disk(position: str, slot: datetime, out: Path | None = None) -> None:
+    """Check that the source holds a whole Disk, fetching its files if asked."""
+    sat = by_position(position)
     if isinstance(sat, InBucket):
-        files, expected = _from_bucket(sat, when, out), len(sat.file_ids())
+        s3 = _s3()
+        objects = _bucket_objects(s3, sat, slot)
+        if out is not None:
+            # Keep downloading the bands that have arrived between polls.
+            _from_bucket(s3, sat, slot, objects, out)
+        expected = len(sat.file_ids())
+        if len(objects) != expected:
+            raise DiskMissing(f"{position}: {len(objects)} of {expected} files for {slot.isoformat()}")
     else:
-        files, expected = _from_eumetsat(sat, when, out), sat.expected_files
-    if files != expected:
-        raise DiskMissing(f"{position}: {files} of {expected} files for {slot}")
+        entries = _eumetsat_entries(sat, slot)
+        if out is not None:
+            _from_eumetsat(sat, entries, out)
 
 
 def poll_disk(position: str, slot: str, dest: str) -> str | None:
@@ -50,11 +61,9 @@ def poll_disk(position: str, slot: str, dest: str) -> str | None:
 
 def disk_available(position: str, slot: datetime) -> bool:
     """Return whether the source holds the whole Disk of ``position`` for ``slot``."""
-    sat = by_position(position)
-    if isinstance(sat, InBucket):
-        return len(_bucket_objects(_s3(), sat, slot)) == len(sat.file_ids())
     try:
-        return len(_eumetsat_entries(sat, slot)) == sat.expected_files
+        _disk(position, slot)
+        return True
     except DiskMissing:
         return False
 
@@ -98,6 +107,7 @@ def _bucket_objects(s3, sat: InBucket, slot: datetime) -> list[dict]:
     later is taken; their names sort by when each was made.
     """
     pattern = sat.key_pattern(slot)
+    expected = sat.file_ids()
     chosen: dict[tuple[str, ...], dict] = {}
     for page in s3.get_paginator("list_objects_v2").paginate(
         Bucket=sat.bucket, Prefix=sat.prefix(slot)
@@ -106,21 +116,21 @@ def _bucket_objects(s3, sat: InBucket, slot: datetime) -> list[dict]:
             if not (match := pattern.search(obj["Key"])):
                 continue
             file_id = tuple(group for _, group in sorted(match.groupdict().items()))
-            if file_id in sat.file_ids() and obj["Key"] > chosen.get(file_id, {}).get("Key", ""):
+            if file_id in expected and obj["Key"] > chosen.get(file_id, {}).get("Key", ""):
                 chosen[file_id] = obj
     return list(chosen.values())
 
 
-def _from_bucket(sat: InBucket, slot: datetime, out: Path) -> int:
-    """Fetch the Disk's files that the bucket holds; return how many there are."""
-    s3 = _s3()
-    objects = _bucket_objects(s3, sat, slot)
-    # A production fetched in an earlier poll that a later one replaced.
-    names = {obj["Key"].rsplit("/", 1)[-1] for obj in objects}
-    pattern = sat.key_pattern(slot)
+def _remove_superseded(out: Path, pattern: re.Pattern[str], names: set[str]) -> None:
+    """Keep only the selected productions among this Disk's files."""
     for path in out.iterdir():
         if pattern.search(path.name) and path.name not in names:
             path.unlink()
+
+
+def _from_bucket(s3, sat: InBucket, slot: datetime, objects: list[dict], out: Path) -> None:
+    names = {obj["Key"].rsplit("/", 1)[-1] for obj in objects}
+    _remove_superseded(out, sat.key_pattern(slot), names)
 
     def fetch(obj: dict) -> None:
         path = out / obj["Key"].rsplit("/", 1)[-1]
@@ -131,7 +141,6 @@ def _from_bucket(sat: InBucket, slot: datetime, out: Path) -> int:
 
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(fetch, objects))
-    return len(objects)
 
 
 def _eumetsat_entries(sat: InDataStore, slot: datetime) -> list[tuple]:
@@ -143,6 +152,7 @@ def _eumetsat_entries(sat: InDataStore, slot: datetime) -> list[tuple]:
     )
     store = eumdac.DataStore(token)
 
+    pattern = re.compile(sat.entries)
     jobs = []
     for collection_id in sat.collections:
         found = store.get_collection(collection_id).search(
@@ -160,13 +170,22 @@ def _eumetsat_entries(sat: InDataStore, slot: datetime) -> list[tuple]:
             partial = f", {len(products)} cut short" if products else ""
             raise DiskMissing(f"{sat.position}: no whole product in {collection_id}{partial}")
         product = max(whole, key=str)
-        jobs += [(product, e) for e in product.entries if re.search(sat.entries, e)]
+        entries = [match for e in product.entries if (match := pattern.search(e))]
+        if count := sat.chunks_per_product:
+            chunks = {int(match["chunk"]) for match in entries}
+            if len(entries) != count or chunks != set(range(1, count + 1)):
+                raise DiskMissing(f"{sat.position}: expected chunks 1 to {count} in {collection_id}")
+        elif len(entries) != 1:
+            raise DiskMissing(f"{sat.position}: expected one file in {collection_id}")
+        jobs.extend((product, match.string) for match in entries)
+    if len({Path(entry).name for _, entry in jobs}) != len(jobs):
+        raise DiskMissing(f"{sat.position}: duplicate file names across collections")
     return jobs
 
 
-def _from_eumetsat(sat: InDataStore, slot: datetime, out: Path) -> int:
-    """Fetch the Disk's files that the Data Store holds; return how many there are."""
-    jobs = _eumetsat_entries(sat, slot)
+def _from_eumetsat(sat: InDataStore, jobs: list[tuple], out: Path) -> None:
+    names = {Path(entry).name for _, entry in jobs}
+    _remove_superseded(out, re.compile(sat.entries), names)
 
     def fetch(job) -> None:
         product, entry = job
@@ -180,4 +199,3 @@ def _from_eumetsat(sat: InDataStore, slot: datetime, out: Path) -> int:
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(fetch, jobs))
-    return len(jobs)
