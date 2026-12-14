@@ -127,7 +127,8 @@ uv run pytest
 uv run ruff check
 ```
 
-The tests fake the heavy steps, so they run in two to three minutes. To build a
+The tests fake the heavy steps, so they run in two to three minutes. One runs
+the coverage page's script against the join and needs Node.js. To build a
 real Slot from a shell, with the same flow and a temporary Prefect server of
 its own, and to judge the look against CIRA's GeoColor on fixed scenes:
 

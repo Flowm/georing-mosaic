@@ -92,8 +92,9 @@ console.log(JSON.stringify({ sun, positions, rows }));
 """
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
+    # Not skipped without Node: this is what keeps the page's copy true.
+    assert shutil.which("node"), "Node.js is needed to run docs/coverage/core.js against the join"
     when = "2026-11-17T14:00:00+00:00"  # a low sun over the Indian Ocean
     rng = np.random.default_rng(0)
     sun = mosaic.sun_direction(datetime.fromisoformat(when))

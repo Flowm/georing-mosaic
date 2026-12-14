@@ -368,6 +368,35 @@ def test_by_night_the_join_ranks_by_pixel_size_alone(tmp_path):
         assert pixel(src, 32.0)[0] == 200
 
 
+def test_a_position_is_taken_from_the_tags_only_if_all_three_are_there():
+    from georing.mosaic import positions_from
+
+    grid = {"lon_0": 45.5, "h": HEIGHT}
+    tags = {"GEORING_SATELLITE_LON": "46.1", "GEORING_SATELLITE_HEIGHT": "35785831", "GEORING_SATELLITE_LAT": "-8.5"}
+    assert positions_from(grid, tags) == [(45.5, HEIGHT, 0.0), (46.1, 35785831.0, -8.5)]
+    assert positions_from(grid, {k: v for k, v in tags.items() if k != "GEORING_SATELLITE_LAT"}) == [(45.5, HEIGHT, 0.0)]
+
+
+@pytest.mark.parametrize("shift_px, aligned", [(0, True), (1, False)])
+def test_a_mosaic_off_the_web_tile_grid_is_refused(tmp_path, shift_px, aligned):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from georing.mosaic import HALF_WORLD, TILE, check_tile_grid
+
+    size = 2 * HALF_WORLD / TILE
+    path = str(tmp_path / "level0.tif")
+    with rasterio.open(path, "w", driver="GTiff", width=TILE, height=TILE, count=1, dtype="uint8",
+                       crs="EPSG:3857", tiled=True, blockxsize=TILE, blockysize=TILE,
+                       transform=from_origin(-HALF_WORLD + shift_px * size, HALF_WORLD, size, size)) as dst:
+        dst.write(np.zeros((1, TILE, TILE), np.uint8))
+    if aligned:
+        check_tile_grid(path)
+    else:
+        with pytest.raises(RuntimeError, match="not aligned"):
+            check_tile_grid(path)
+
+
 def test_the_join_takes_a_satellite_where_it_actually_was(tmp_path):
     import rasterio
 
