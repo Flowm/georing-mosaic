@@ -34,8 +34,8 @@
   // The Satellite set. `grid` is the Rendering's own projection (satpy's
   // area: lon_0, h, on the equator); `actual` where the spacecraft is.
   const SATELLITES = [
-    { position: "goes-west", label: "GOES-West", platform: "GOES-18", grid: [-137.0, 35786023], actual: [-137.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
-    { position: "goes-east", label: "GOES-East", platform: "GOES-19", grid: [-75.0, 35786023], actual: [-75.2, 35786023], km: { red: 0.5, blue: 1, ir: 2 } },
+    { position: "goes-west", label: "GOES-West", platform: "GOES-18", grid: [-137.0, 35786023], actual: null, km: { red: 0.5, blue: 1, ir: 2 } },
+    { position: "goes-east", label: "GOES-East", platform: "GOES-19", grid: [-75.0, 35786023], actual: null, km: { red: 0.5, blue: 1, ir: 2 } },
     { position: "meteosat-0", label: "Meteosat 0°", platform: "MTG-I1", grid: [0.0, 35786400], actual: [0.0, 35786400], km: { red: 0.5, blue: 1, ir: 1 } },
     { position: "meteosat-iodc", label: "Meteosat IODC", platform: "Meteosat-9", grid: [45.5, 35785831], actual: [46.1, 35785831], km: { red: 3, blue: 3, ir: 3 }, inclined: true, coarse: 3 },
     { position: "himawari", label: "Himawari", platform: "Himawari-9", grid: [140.7, 35785863], actual: [140.7, 35785863], km: { red: 0.5, blue: 1, ir: 2 } },
@@ -75,9 +75,14 @@
   }
 
   // The positions the selection works view angles out from: the grid's, and the
-  // actual one (satellite_positions). The glint uses the last.
+  // actual one (satellite_positions). The glint uses the last. GOES Renderings
+  // carry no actual position (satpy's ABI reader gives none), so the join has
+  // only the grid's, 0.2° off the satellites' 75.2°W and 137.2°W. MTG-I1's
+  // tags swing about half a degree about [0, 0]; the page leaves that out.
+  // Two entries always: the last is the one the glint is seen from.
   function positions(sat, when) {
     const grid = [sat.grid[0], sat.grid[1], 0.0];
+    if (!sat.actual) return [grid, grid];
     if (!sat.inclined) return [grid, [sat.actual[0], sat.actual[1], 0.0]];
     return [grid, [meteosat9Longitude(when), sat.actual[1], meteosat9Latitude(when)]];
   }

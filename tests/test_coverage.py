@@ -57,6 +57,14 @@ def test_the_page_shows_the_satellite_set():
     assert sorted(shown) == sorted((sat.position, sat.platform) for sat in SATELLITE_SET)
 
 
+def test_the_page_puts_goes_where_the_join_does():
+    # GOES Renderings carry no position tags, so the join has the grid's alone.
+    for position, grid in (("goes-west", -137.0), ("goes-east", -75.0)):
+        entry = re.search(rf'position: "{position}".*?grid: \[([^,]+), (\d+)\], actual: (\w+)', SOURCE)
+        assert entry and float(entry.group(1)) == grid and entry.group(3) == "null"
+        assert mosaic.positions_from({"lon_0": grid, "h": float(entry.group(2))}, {}) == [(grid, float(entry.group(2)), 0.0)]
+
+
 def test_the_page_ranks_each_satellite_by_its_pixel_as_the_join_does():
     coarse = dict(re.findall(r'position: "([^"]+)".*?coarse: ([\d.]+)', SOURCE))
     for sat in SATELLITE_SET:

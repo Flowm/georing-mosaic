@@ -343,7 +343,8 @@
     mode: "sat", band: "red",
     rule: { ...C.DEFAULT_RULE }, today: true,
   };
-  const variant = () => !C.isSelection(state.rule);
+  // Best-view selection is its rank and its penalties: without either, a variant.
+  const variant = () => !C.isSelection(state.rule) || !state.glint;
 
   // Pixel size, on a log scale from 0.5 to 12 km, in one blue ramp: light
   // is fine on a light page, dark is fine on a dark one.
@@ -469,7 +470,7 @@
     const glintMask = new Uint8ClampedArray(W * H * 4);
     const img = new ImageData(W, H);
     const px = img.data;
-    const a = new Float64Array(N), p = new Float64Array(N), sh = new Float64Array(N);
+    const a = new Float64Array(N), p = new Float64Array(N), pb = new Float64Array(N), sh = new Float64Array(N);
     const area = new Float64Array(N); let total = 0, unseen = 0, blended = 0, glinted = 0, sizeSum = 0, seenW = 0;
     const height = pos.map((q) => q[1][1]), bandKm = SATS.map((s) => s.km[state.band]);
     const RE = C.EARTH_RADIUS;
@@ -484,16 +485,19 @@
         let seen = 0;
         for (let i = 0; i < N; i++) {
           const v = on[i] ? ang[i][k] : NaN;
-          a[i] = v; p[i] = 0;
+          a[i] = v; p[i] = 0; pb[i] = 0;
           if (v <= C.MAX_VIEW_ZENITH_DEG) seen++;
         }
         total += w;
         if (!seen) { owners[k] = -1; if (todayOwners) todayOwners[k] = -1; unseen += w; continue; }
         const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
         // The selection by day's share; by night the penalties take no part.
-        const pw = state.glint ? C.penaltyWeight(sunUp) : 0;
-        if (pw > 0) {
-          for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) p[i] = C.viewPenalty(cl, sl, co, so, sun, vec[i], a[i], 1 - g.land[k]);
+        // Best-view selection's own (pb) are worked out also where the
+        // variant shown goes without them, for its Seams and shares.
+        const pwBase = C.penaltyWeight(sunUp), pw = state.glint ? pwBase : 0;
+        if (pwBase > 0 && (state.glint || todayOwners)) {
+          for (let i = 0; i < N; i++) if (a[i] <= C.MAX_VIEW_ZENITH_DEG) pb[i] = C.viewPenalty(cl, sl, co, so, sun, vec[i], a[i], 1 - g.land[k]);
+          if (state.glint) p.set(pb);
         }
         let owner;
         if (todayOwners) {
@@ -502,14 +506,14 @@
             rkNight[i] = C.rankOf(state.rule, SATS[i], a[i], 0, sunUp);
           }
           owner = C.shares(a, p, sh, rk, pw, rkNight);
-          todayOwners[k] = C.shares(a, p, sh0, undefined, pw);
+          todayOwners[k] = C.shares(a, pb, sh0, undefined, pwBase);
           for (let i = 0; i < N; i++) areaToday[i] += sh0[i] * w;
         } else owner = C.shares(a, p, sh, undefined, pw);
         owners[k] = owner;
-        let r = 0, gg = 0, b = 0, top = 0, topI = owner;
+        let r = 0, gg = 0, b = 0, top = 0;
         for (let i = 0; i < N; i++) {
           area[i] += sh[i] * w;
-          if (sh[i] > top) { top = sh[i]; topI = i; }
+          if (sh[i] > top) top = sh[i];
         }
         if (top < 0.98) blended += w;
         // The pixel the Mosaic shows here (C.footprint, inlined).
@@ -531,7 +535,8 @@
         }
         const o = 4 * k;
         px[o] = r; px[o + 1] = gg; px[o + 2] = b; px[o + 3] = 255;
-        if (pw * p[topI] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * Math.min(pw * p[topI] / C.PENALTY_FEATHER_CAP_DEG, 1)); glinted += w; }
+        // Hatched where the owner, the view that ranks best, sees glint or haze.
+        if (pw * p[owner] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * Math.min(pw * p[owner] / C.PENALTY_FEATHER_CAP_DEG, 1)); glinted += w; }
       }
     }
     if (todayOwners && state.today) {
@@ -770,7 +775,7 @@
     const { lat, lon } = state.cursor;
     const when = last.when, sun = last.sun;
     const cl = Math.cos(lat * RAD), sl = Math.sin(lat * RAD), co = Math.cos(lon * RAD), so = Math.sin(lon * RAD);
-    const a = new Float64Array(N), p = new Float64Array(N), sh = new Float64Array(N), full = [];
+    const a = new Float64Array(N), p = new Float64Array(N), pb = new Float64Array(N), sh = new Float64Array(N), full = [];
     const gl = new Float64Array(N), hz = new Float64Array(N);
     const gg = last.g, cell = Math.min(gg.H - 1, Math.max(0, Math.floor((90 - lat) / gg.step))) * gg.W
       + Math.min(gg.W - 1, Math.max(0, Math.floor((lon + 180) / gg.step)));
@@ -780,18 +785,19 @@
       const z = C.viewAngle(lat, lon, last.pos[i]);
       full.push(z);
       a[i] = state.enabled[i] ? z : NaN;
-      const on = state.glint && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG;
+      const on = state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG;
       const v = C.satVector(last.pos[i][1]);
       gl[i] = on ? C.glintPenalty(cl, sl, co, so, sun, v) : 0;
       hz[i] = on ? C.hazePenalty(cl, sl, co, so, sun, v, z, water) : 0;
-      p[i] = gl[i] + hz[i];
+      pb[i] = gl[i] + hz[i];
+      p[i] = state.glint ? pb[i] : 0;
     }
     const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
-    const pw = state.glint ? C.penaltyWeight(sunUp) : 0;
+    const pwBase = C.penaltyWeight(sunUp), pw = state.glint ? pwBase : 0;
     const rk = Array.from(a, (z, i) => C.rankOf(state.rule, SATS[i], z, p[i], sunUp));
     const rkNight = Array.from(a, (z, i) => C.rankOf(state.rule, SATS[i], z, 0, sunUp));
     const owner = C.shares(a, p, sh, rk, pw, rkNight);
-    const ownerToday = variant() ? C.shares(a, p, new Float64Array(N), undefined, pw) : owner;
+    const ownerToday = variant() ? C.shares(a, pb, new Float64Array(N), undefined, pwBase) : owner;
     const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
     const weighed = !state.glint ? "" : pw >= 1 ? "" : pw > 0 ? ` · penalties at ${pct(pw)}` : " · no penalties (night layer)";
     $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · ${surface} · sun ${sunElev.toFixed(0)}°${weighed}`;
@@ -802,7 +808,7 @@
       const live = !off && !beyond;
       const deg = (v) => (v > 0.05 ? `+${v.toFixed(1)}°` : "—");
       const pr = live ? `${C.pixelRank(SATS[i], z).toFixed(1)}°` : "";
-      const g = live ? deg(gl[i]) : "", h = live ? deg(hz[i]) : "";
+      const g = live && state.glint ? deg(gl[i]) : "", h = live && state.glint ? deg(hz[i]) : "";
       const rank = live ? `${rk[i].toFixed(1)}°` : "";
       const share = off ? "left out" : beyond ? "past limb" : pct(sh[i]);
       const cls = [off || beyond ? "off" : "", i === owner ? "owner" : ""].join(" ");
@@ -865,7 +871,7 @@
   // ----- inputs ----------------------------------------------------------
   $("date").addEventListener("change", (e) => { if (e.target.value) { state.date = e.target.value; schedule(); } });
   $("hour").addEventListener("input", (e) => { state.hour = Number(e.target.value); schedule(); });
-  $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; schedule(); });
+  $("glint").addEventListener("change", (e) => { state.glint = e.target.checked; describeRule(); schedule(); });
   $("feather").addEventListener("change", (e) => { state.feather = e.target.checked; schedule(); });
   $("lines").addEventListener("change", (e) => { state.lines = e.target.checked; schedule(); });
   function describeRule() {
@@ -880,7 +886,7 @@
       offset: `A variant: Meteosat-9's view counts ${r.offset}° more slanted than it is, day and night, so where two satellites look in at about the same angle the one with finer pixels wins.` +
         (r.floor > 0 ? ` By day its rank also counts no lower than ${r.floor}°, so a finer neighbour takes what it sees within ${r.floor}°: in full with the sun above ${r.sunHigh}°, none below ${r.sunLow}°.` : ""),
     };
-    $("ruleText").textContent = texts[r.rule];
+    $("ruleText").textContent = texts[r.rule] + (state.glint ? "" : " The glint and haze rule is off: this goes without its penalties, so it is a variant.");
     $("ruleBadge").textContent = variant() ? "variant, not in use" : "best-view selection";
     $("ruleBadge").classList.toggle("variant", variant());
     $("pGamma").hidden = r.rule !== "pixel";
