@@ -3,9 +3,11 @@ import pytest
 
 from georing.mosaic import (
     GLINT_PENALTY_DEG,
+    _up_dot,
     blend,
     glint_penalty,
     haze_penalty,
+    scattering_angles,
     seam_rank,
     sun_direction,
     view_zenith,
@@ -146,9 +148,16 @@ def test_the_glint_penalty_is_full_at_the_suns_reflection_and_none_far_from_it()
     sun = sun_direction(datetime.fromisoformat("2026-03-20T12:00:00+00:00"))  # overhead at 0 N, 0 E
     lat, lon = np.array([0.0]), np.array([0.0, 60.0])
     # Seen from overhead: the reflection; from 60 E: far off it.
-    penalty = glint_penalty(lat, lon, sun, 0.0, HEIGHT)[0]
+    glint, _ = scattering_angles(lat, lon, sun, _up_dot(lat, lon, sun), 0.0, HEIGHT)
+    penalty = glint_penalty(glint)[0]
     assert penalty[0] == pytest.approx(GLINT_PENALTY_DEG)
     assert penalty[1] == 0.0
+
+
+def haze_for(lat, lon, zenith, sun, sat_lon, height, water=0.0):
+    sun_up = _up_dot(lat, lon, sun)
+    _, phase = scattering_angles(lat, lon, sun, sun_up, sat_lon, height)
+    return haze_penalty(zenith, phase, np.degrees(np.arcsin(sun_up.clip(-1, 1))), water)
 
 
 def test_a_slanted_view_under_a_low_sun_counts_as_hazy():
@@ -158,14 +167,14 @@ def test_a_slanted_view_under_a_low_sun_counts_as_hazy():
     lat = np.array([0.0])
     lon = np.array([0.0, 40.0, 50.0, 55.0])
     zenith = view_zenith(lat, lon, 0.0, HEIGHT)
-    haze = haze_penalty(lat, lon, zenith, sun, 0.0, HEIGHT)[0]
+    haze = haze_for(lat, lon, zenith, sun, 0.0, HEIGHT)[0]
     # Straight down under the sun: no haze. 40 E: a 46 degree view, the sun at 50: none.
     assert haze[0] == 0.0 and haze[1] == 0.0
     # 50 E and 55 E: views of 57 and 63 degrees as the sun sinks to 40 and 35, the
     # sun behind the satellite: hazy, and hazier further out.
     assert 10.0 < haze[2] < haze[3]
     # 55 E from a satellite overhead there: a steep view, no haze.
-    assert haze_penalty(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
+    assert haze_for(lat, lon[3:4], view_zenith(lat, lon[3:4], 55.0, HEIGHT), sun, 55.0, HEIGHT)[0, 0] == 0.0
 
 
 def test_the_penalties_hold_wherever_the_recipe_shows_its_day_layer():
@@ -203,10 +212,10 @@ def test_a_view_facing_a_high_sun_counts_as_hazier_over_water():
     # From 100 E the view at 30 E runs east, away from a sun 60 degrees up in the west: a
     # phase of about 108 degrees, short of the facing ramp over land, within it over water.
     zenith = view_zenith(lat, lon, 100.0, HEIGHT)
-    land = haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT)[0, 0]
-    sea = haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.ones((1, 1)))[0, 0]
+    land = haze_for(lat, lon, zenith, sun, 100.0, HEIGHT)[0, 0]
+    sea = haze_for(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.ones((1, 1)))[0, 0]
     assert sea > land + 10.0
-    assert haze_penalty(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.zeros((1, 1)))[0, 0] == land
+    assert haze_for(lat, lon, zenith, sun, 100.0, HEIGHT, water=np.zeros((1, 1)))[0, 0] == land
 
 
 def test_the_water_share_is_blurred_across_the_coast(tmp_path):
@@ -434,3 +443,34 @@ def test_a_mosaic_cannot_skip_a_web_tile_level(tmp_path):
         dst.build_overviews([4])
     with pytest.raises(RuntimeError, match="overview factors"):
         check_tile_grid(path)
+
+
+def test_a_gap_keeps_a_lower_ranked_view_in_contention():
+    from georing.mosaic import _blend_layers, _read_layers, _View
+
+    near = np.full((1, 2), 20.0, np.float32)
+    far = near + 30
+    views = [_View("near", near, near), _View("far", far, far), _View("last", far + 10, far + 10)]
+    first = layer(200, near)[1]
+    first[3, 0, 1] = 0
+    images = {"near": first, "far": layer(100, far)[1]}
+    day = np.array([[0, 1]], np.float32)
+    layers = _read_layers(views, day, images.__getitem__)  # reading "last" would fail
+    assert _blend_layers(layers, day)[0, 0].tolist() == [200, 100]
+
+
+def test_scattering_angles_agree_with_the_view_vector():
+    from datetime import UTC, datetime
+
+    lat, lon = np.arange(-60, 61, 10), np.arange(-30, 121, 10)
+    sun = sun_direction(datetime(2026, 11, 17, 8, tzinfo=UTC))
+    glint, phase = scattering_angles(lat, lon, sun, _up_dot(lat, lon, sun), 46.1, HEIGHT, -7)
+    la, lo = np.meshgrid(np.radians(lat), np.radians(lon), indexing="ij")
+    up = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], axis=-1)
+    a, b = np.radians([-7, 46.1])
+    sat = (1 + HEIGHT / 6378137) * np.array([np.cos(a) * np.cos(b), np.cos(a) * np.sin(b), np.sin(a)])
+    view = sat - up
+    view /= np.linalg.norm(view, axis=-1, keepdims=True)
+    reflection = 2 * (up @ sun)[..., None] * up - sun
+    np.testing.assert_allclose(np.cos(np.radians(phase)), view @ sun, atol=1e-6)
+    np.testing.assert_allclose(np.cos(np.radians(glint)), (view * reflection).sum(axis=-1), atol=1e-6)

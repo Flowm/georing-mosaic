@@ -742,9 +742,11 @@
       full.push(z);
       a[i] = state.enabled[i] ? z : NaN;
       const on = pwBase > 0 && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG;
+      if (!on) continue;
       const v = C.satVector(last.pos[i][1]);
-      gl[i] = on ? C.glintPenalty(cl, sl, co, so, sun, v) : 0;
-      hz[i] = on ? C.hazePenalty(cl, sl, co, so, sun, v, z, water) : 0;
+      const penalty = C.penalties(cl, sl, co, so, sun, v, z, water);
+      gl[i] = penalty.glint;
+      hz[i] = penalty.haze;
       pb[i] = gl[i] + hz[i];
       p[i] = state.glint ? pb[i] : 0;
     }

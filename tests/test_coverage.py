@@ -118,7 +118,9 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
     for (lat, lon, water), row in zip(points, page["rows"], strict=True):
         la, lo = np.array([lat]), np.array([lon])
         angles = [float(mosaic.view_angle(la, lo, pos)[0, 0]) for pos in positions]
-        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, *pos[-1],
+        sun_up = mosaic._up_dot(la, lo, sun)
+        elevation = np.degrees(np.arcsin(sun_up.clip(-1, 1)))
+        penalties = [float(mosaic.view_penalty(la, lo, np.full((1, 1), a, np.float32), sun, sun_up, elevation, pos[-1],
                                                water=np.full((1, 1), water, np.float32))[0, 0])
                      for a, pos in zip(angles, positions, strict=True)]
         np.testing.assert_allclose(row["angle"], angles, atol=1e-3)
@@ -127,7 +129,7 @@ def test_the_page_works_out_view_angles_glint_and_shares_as_the_join_does():
         seen = [a <= mosaic.MAX_VIEW_ZENITH_DEG for a in angles]
         if not any(seen):
             continue
-        weight = mosaic.penalty_weight(mosaic.sun_up_at(la, lo, sun))
+        weight = mosaic.penalty_weight(sun_up)
         assert row["weight"] == pytest.approx(float(weight[0, 0]), abs=1e-5)
         # The join's share of each satellite: its colour alone in the red
         # channel, by day and by night mixed.

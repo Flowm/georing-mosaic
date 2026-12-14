@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -153,35 +154,36 @@ def penalty_weight(sun_up: np.ndarray) -> np.ndarray:
     return np.clip((sun_up - night) / (day - night), 0.0, 1.0)
 
 
-def glint_penalty(
-    lat: np.ndarray, lon: np.ndarray, sun: np.ndarray, sat_lon: float, sat_height: float, sat_lat: float = 0.0
-) -> np.ndarray:
-    """Return how many degrees a satellite's view counts as more slanted for looking into the sun's reflection.
-
-    ``lat`` is a column and ``lon`` a row, as for `view_zenith`; ``sun`` is
-    `sun_direction`. The glint angle is that between the view and the sun's
-    mirror image in level ground. The penalty is ``GLINT_PENALTY_DEG``
-    within the first of ``GLINT_ANGLE_DEG``, none beyond the second (on a
-    smooth step). It is the penalty by day: the join gives it no weight
-    where a Rendering is its night layer alone (`penalty_weight`).
-    """
+def _up_dot(lat: np.ndarray, lon: np.ndarray, vector: np.ndarray) -> np.ndarray:
+    """Dot the local vertical at every point of the grid with an Earth-fixed vector."""
     lat_r = np.radians(lat, dtype=np.float32)[:, None]
     lon_r = np.radians(lon, dtype=np.float32)[None, :]
-    cos_lat, sin_lat, cos_lon, sin_lon = np.cos(lat_r), np.sin(lat_r), np.cos(lon_r), np.sin(lon_r)
+    x, y, z = (float(c) for c in vector)  # numpy scalars would promote the arrays to float64
+    return np.cos(lat_r) * (x * np.cos(lon_r) + y * np.sin(lon_r)) + z * np.sin(lat_r)
 
-    def up_dot(v):  # each pixel's vertical (unit) dotted with v
-        x, y, z = (float(c) for c in v)  # numpy scalars would make the result float64
-        return cos_lat * (x * cos_lon + y * sin_lon) + z * sin_lat
 
+def scattering_angles(lat, lon, sun, sun_up, sat_lon, sat_height, sat_lat=0.0):
+    """Return glint and phase angles in degrees, sharing the geometry of the view.
+
+    In Earth radii the view from the ground to the satellite is sat - up.
+    Dot it with the reflected sun (2 * sun_up * up - sun) for glint, and
+    with the sun itself for phase. Both use the same distance to the satellite.
+    """
     sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)
     sat = (1 + sat_height / EARTH_RADIUS) * np.array(
         [np.cos(sat_r) * np.cos(sat_l), np.cos(sat_r) * np.sin(sat_l), np.sin(sat_r)])
-    # The sun's mirror image, 2 (sun . up) up - sun, dotted with the unit view
-    # from the ground to the satellite, (sat - up) / |sat - up|; up . up = 1.
-    sun_up = up_dot(sun)
-    sat_up = up_dot(sat)
-    cos_glint = (2 * sun_up * sat_up - sun_up - float(sun @ sat)) / np.sqrt(float(sat @ sat) + 1 - 2 * sat_up)
-    glint = np.degrees(np.arccos(np.clip(cos_glint, -1.0, 1.0)))
+    sat_up = _up_dot(lat, lon, sat)
+    sun_sat = float(sun @ sat)
+    distance = np.sqrt(float(sat @ sat) + 1 - 2 * sat_up)
+
+    def degrees(dot):
+        return np.degrees(np.arccos(np.clip(dot / distance, -1.0, 1.0)))
+
+    return degrees(2 * sun_up * sat_up - sun_up - sun_sat), degrees(sun_sat - sun_up)
+
+
+def glint_penalty(glint: np.ndarray) -> np.ndarray:
+    """Penalty in degrees for looking into the sun's reflection, fading with the glint angle."""
     near = np.clip((GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0]), 0.0, 1.0)
     near = near * near * (3.0 - 2.0 * near)
     return (GLINT_PENALTY_DEG * near).astype(np.float32)
@@ -205,38 +207,19 @@ def seam_rank(zenith: np.ndarray, pixel_km: float) -> np.ndarray:
     return np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))).astype(np.float32)
 
 
-def haze_penalty(
-    lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
-    sat_lon: float, sat_height: float, sat_lat: float = 0.0, water: np.ndarray | float = 0.0,
-) -> np.ndarray:
-    """Return how many degrees a view counts as more slanted for the sunlit air it looks through.
+def _ramp(values, limits):
+    return np.clip((values - limits[0]) / (limits[1] - limits[0]), 0.0, 1.0)
 
-    ``lat`` is a column and ``lon`` a row, as for `view_zenith`; ``zenith``
-    is the view angle on their grid and ``sun`` is `sun_direction`. ``water``
-    is the share of water there, 0 to 1 (`water_share`). See ``HAZE_START``
-    for the index. Like `glint_penalty` it is the penalty by day.
-    """
-    lat_r = np.radians(lat, dtype=np.float32)[:, None]
-    lon_r = np.radians(lon, dtype=np.float32)[None, :]
-    up = (np.cos(lat_r) * np.cos(lon_r), np.cos(lat_r) * np.sin(lon_r), np.sin(lat_r) * np.ones_like(lon_r))
-    sx, sy, sz = (float(c) for c in sun)
-    sun_up = up[0] * sx + up[1] * sy + up[2] * sz
-    elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
-    sat_r, sat_l = np.radians(sat_lat), np.radians(sat_lon)
-    k = 1 + sat_height / EARTH_RADIUS
-    # Python floats, as in glint_penalty: numpy scalars would make the arrays float64.
-    sat = (float(k * np.cos(sat_r) * np.cos(sat_l)), float(k * np.cos(sat_r) * np.sin(sat_l)), float(k * np.sin(sat_r)))
-    view = (sat[0] - up[0], sat[1] - up[1], sat[2] - up[2])
-    norm = np.sqrt(view[0] ** 2 + view[1] ** 2 + view[2] ** 2)
-    phase = np.degrees(np.arccos(np.clip((view[0] * sx + view[1] * sy + view[2] * sz) / norm, -1.0, 1.0)))
-    def ramp(edge):  # 0 at edge[0], 1 at edge[1]
-        return np.clip((phase - edge[0]) / (edge[1] - edge[0]), 0.0, 1.0)
 
-    hot, forward = ramp(HAZE_HOT_SPOT_DEG), ramp(HAZE_FORWARD_DEG)
-    high = np.clip((elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0]), 0.0, 1.0)
-    risen = np.clip((elevation - HAZE_FACING_SUN_DEG[0]) / (HAZE_FACING_SUN_DEG[1] - HAZE_FACING_SUN_DEG[0]), 0.0, 1.0)
+def haze_penalty(zenith: np.ndarray, phase: np.ndarray, elevation: np.ndarray,
+                 water: np.ndarray | float = 0.0) -> np.ndarray:
+    """Penalty in degrees for sunlit air along the view. All three angles are in degrees."""
+    hot = _ramp(phase, HAZE_HOT_SPOT_DEG)
+    forward = _ramp(phase, HAZE_FORWARD_DEG)
+    high = _ramp(elevation, HAZE_PHASE_SUN_DEG)
+    risen = _ramp(elevation, HAZE_FACING_SUN_DEG)
     shift = HAZE_FACING_WATER_DEG * high * water
-    facing = np.clip((phase - HAZE_FACING_DEG[0] + shift) / (HAZE_FACING_DEG[1] - HAZE_FACING_DEG[0]), 0.0, 1.0) * risen
+    facing = _ramp(phase + shift, HAZE_FACING_DEG) * risen
     slant = 1 / np.cos(np.radians(np.minimum(zenith, 89.0))) - 1
     index = slant / np.sin(np.radians(np.maximum(elevation, HAZE_SUN_FLOOR_DEG))) * (
         1 + HAZE_PHASE * high * (hot + forward) + HAZE_FACING * facing)
@@ -244,13 +227,10 @@ def haze_penalty(
     return haze.astype(np.float32)
 
 
-def view_penalty(
-    lat: np.ndarray, lon: np.ndarray, zenith: np.ndarray, sun: np.ndarray,
-    sat_lon: float, sat_height: float, sat_lat: float = 0.0, water: np.ndarray | float = 0.0,
-) -> np.ndarray:
-    """Return the degrees a view counts as more slanted for scattered light: `glint_penalty` plus `haze_penalty`."""
-    return (glint_penalty(lat, lon, sun, sat_lon, sat_height, sat_lat)
-            + haze_penalty(lat, lon, zenith, sun, sat_lon, sat_height, sat_lat, water))
+def view_penalty(lat, lon, zenith, sun, sun_up, elevation, position, water=0.0):
+    """Add glint and haze for one view using the sun angles shared by the chunk."""
+    glint, phase = scattering_angles(lat, lon, sun, sun_up, *position)
+    return glint_penalty(glint) + haze_penalty(zenith, phase, elevation, water)
 
 
 def water_share(land_mask: str) -> np.ndarray:
@@ -354,14 +334,6 @@ def mix(night: np.ndarray, day: np.ndarray, weight: np.ndarray) -> np.ndarray:
     return out
 
 
-def sun_up_at(lat: np.ndarray, lon: np.ndarray, sun: np.ndarray) -> np.ndarray:
-    """Return the sine of the sun's elevation on the grid of a column ``lat`` and a row ``lon``."""
-    lat_r = np.radians(lat, dtype=np.float32)[:, None]
-    lon_r = np.radians(lon, dtype=np.float32)[None, :]
-    x, y, z = (float(c) for c in sun)
-    return np.cos(lat_r) * (x * np.cos(lon_r) + y * np.sin(lon_r)) + z * np.sin(lat_r)
-
-
 # The tags a Rendering carries the satellite's actual position in (georing.render).
 POSITION_TAGS = ("GEORING_SATELLITE_LON", "GEORING_SATELLITE_HEIGHT", "GEORING_SATELLITE_LAT")
 
@@ -396,6 +368,85 @@ def view_angle(lat: np.ndarray, lon: np.ndarray, positions: list[tuple[float, fl
     return np.maximum.reduce([view_zenith(lat, lon, *position) for position in positions])
 
 
+@dataclass
+class _View:
+    position: str
+    zenith: np.ndarray
+    rank: np.ndarray  # by night, before the penalty
+    penalty: np.ndarray | float = 0.0
+
+
+def _candidates(lat, lon, orbits, sun, share):
+    """Rank the views that reach this chunk and calculate the day's share."""
+    views = []
+    for position, orbit in orbits.items():
+        zenith = view_angle(lat, lon, orbit)
+        if zenith.min() <= MAX_VIEW_ZENITH_DEG:
+            views.append(_View(position, zenith, seam_rank(zenith, PIXEL_KM[position])))
+    # A satellite alone has no Seam to draw.
+    if len(views) < 2:
+        return views, np.zeros((1, 1), np.float32)
+
+    sun_up = _up_dot(lat, lon, sun)
+    day = penalty_weight(sun_up)
+    if day.any():
+        elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
+        water = water_at(share, lat, lon) if share is not None else 0.0
+        for view in views:
+            view.penalty = view_penalty(lat, lon, view.zenith, sun, sun_up, elevation, orbits[view.position][-1], water)
+    return sorted(views, key=lambda v: v.rank.min()), day
+
+
+def _read_layers(views, day, read):
+    """Read the best candidates first and skip those outside both Seams.
+
+    Only opaque pixels rule out a neighbour. A gap in a better Rendering
+    still needs to be filled by the next view that sees it.
+    """
+    by_day, by_night = day.any(), (day < 1).any()
+    if by_day:
+        most = np.maximum.reduce([v.penalty for v in views])
+        reach = SEAM_WIDTH_DEG + np.minimum(most, PENALTY_FEATHER_CAP_DEG) + PENALTY_SHARED_FEATHER * most
+    best_day = best_night = np.inf
+    layers = []
+    for view in views:
+        if by_day:
+            rank = view.rank + view.penalty
+        if layers:
+            outside_day = not by_day or ((rank >= best_day + reach) | (day == 0)).all()
+            outside_night = not by_night or ((view.rank >= best_night + SEAM_WIDTH_DEG) | (day == 1)).all()
+            if outside_day and outside_night:
+                continue
+        rgba = read(view.position)
+        rgba[3][view.zenith > MAX_VIEW_ZENITH_DEG] = 0
+        opaque = rgba[3] > 0
+        if not opaque.any():
+            continue
+        layers.append((view, rgba))
+        if view is views[-1]:
+            break  # no more candidates to rule out
+        if by_day:
+            best_day = np.minimum(best_day, np.where(opaque, rank, np.inf))
+        if by_night:
+            best_night = np.minimum(best_night, np.where(opaque, view.rank, np.inf))
+    return layers
+
+
+def _blend_layers(layers, day):
+    """Join the visible Renderings once in daylight or darkness, twice at twilight."""
+    if not layers:
+        return None
+    if len(layers) == 1:
+        return layers[0][1]
+    night = None
+    if (day < 1).any():
+        night = blend([(v.zenith, rgba, v.rank, np.float32(0)) for v, rgba in layers])
+    if not day.any():
+        return night
+    lit = blend([(v.zenith, rgba, v.rank + v.penalty, v.penalty) for v, rgba in layers])
+    return lit if night is None else mix(night, lit, day)
+
+
 def join_renderings(
     renders: dict[str, str],
     dest: str,
@@ -413,8 +464,7 @@ def join_renderings(
     `seam_rank`, unless by day it looks into the sun's reflection or through
     a long slant of sunlit air there at ``slot`` (`view_penalty`, ``blend``).
     Where the sun is low the blends by day and by night are mixed
-    (`penalty_weight`, `mix`). A position the Satellite
-    set does not name counts as 1 km.
+    (`penalty_weight`, `mix`).
     ``land_mask`` is the Recipe's (`water_share`); without it all is land.
     """
     import rasterio
@@ -457,53 +507,9 @@ def join_renderings(
         row, col = origin
         window = Window(col, row, CHUNK, CHUNK)
         lat, lon = lat_all[row : row + CHUNK], lon_all[col : col + CHUNK]
-        zeniths = {p: view_angle(lat, lon, orbits[p]) for p in renders}
-        best = np.full((CHUNK, CHUNK), np.inf, dtype=np.float32)
-        seen = [p for p in renders if zeniths[p].min() < MAX_VIEW_ZENITH_DEG]
-        if not seen:
-            return window, None
-        ranks = {p: seam_rank(zeniths[p], PIXEL_KM[p]) for p in seen}
-        # The join by day's share: by night the penalties take no part. A
-        # satellite alone has no Seam to draw.
-        day = penalty_weight(sun_up_at(lat, lon, sun)) if len(seen) > 1 else np.ones((1, 1), np.float32)
-        by_day, by_night = bool(day.any()), not bool((day == 1).all())
-        if by_day:
-            if len(seen) == 1:
-                penalties = {seen[0]: np.float32(0.0)}
-            else:
-                water = water_at(share, lat, lon) if share is not None else 0.0
-                penalties = {p: view_penalty(lat, lon, zeniths[p], sun, *orbits[p][-1], water=water) for p in seen}
-            # How far a Seam reaches here at most (blend).
-            most = np.maximum.reduce(list(penalties.values()))
-            reach = SEAM_WIDTH_DEG + np.minimum(most, PENALTY_FEATHER_CAP_DEG) + PENALTY_SHARED_FEATHER * most
-        night_best = np.full((CHUNK, CHUNK), np.inf, dtype=np.float32)
-        layers = []
-        # Lowest rank first, so that most chunks read one satellite only.
-        for position in sorted(seen, key=lambda p: ranks[p].min()):
-            zenith = zeniths[position]
-            rank = ranks[position]
-            # Outside every Seam with a lower rank, by day and by night.
-            if (not by_day or ((rank + penalties[position] >= best + reach) | (day == 0)).all()) and (
-                not by_night or ((rank >= night_best + SEAM_WIDTH_DEG) | (day == 1)).all()
-            ):
-                continue
-            rgba = warped()[position].read(window=window)
-            rgba[3][zenith > MAX_VIEW_ZENITH_DEG] = 0  # smeared along the limb (blend)
-            if rgba[3].any():
-                layers.append((position, zenith, rgba))
-                opaque = rgba[3] > 0
-                if by_day:
-                    np.minimum(best, np.where(opaque, rank + penalties[position], np.inf), out=best)
-                np.minimum(night_best, np.where(opaque, rank, np.inf), out=night_best)
-        if not layers:
-            return window, None
-        if len(layers) == 1:
-            return window, layers[0][2]
-        night = blend([(z, rgba, ranks[p], np.float32(0.0)) for p, z, rgba in layers]) if by_night else None
-        if not by_day:
-            return window, night
-        lit = blend([(z, rgba, ranks[p] + penalties[p], penalties[p]) for p, z, rgba in layers])
-        return window, lit if night is None else mix(night, lit, day)
+        views, day = _candidates(lat, lon, orbits, sun, share)
+        layers = _read_layers(views, day, lambda position: warped()[position].read(window=window))
+        return window, _blend_layers(layers, day)
 
     Path(dest).parent.mkdir(parents=True, exist_ok=True)
     origins = [(r, c) for r in range(0, pixels, CHUNK) for c in range(0, pixels, CHUNK)]
