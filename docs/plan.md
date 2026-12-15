@@ -319,6 +319,10 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   a flow of its own at first; that put a second flow on the server whose runs
   built nothing. Beside the hourly run there is room for one or two caught-up
   Slots an hour.
+- **GOES band alignment.** Match ABI chunk boundaries across resolutions
+  before generating the layers, for both full Disks and Comparison
+  scenes. This lets the day layer and twilight share angles. Keep
+  satpy's 2×2 sharpening groups together.
 - **Renders run one at a time by default,** in the order their Disks arrive.
   A render uses eight threads by default (`GEORING_CORES`). Meteosat's
   render peaks at 20 to 22 GB. On a larger machine,

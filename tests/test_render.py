@@ -136,6 +136,42 @@ def test_a_rendering_carries_where_the_satellite_actually_was():
     assert render.satellite_position_tags(Scene(Band({"orbital_parameters": {"projection_longitude": -75.0}}))) == {}
 
 
+def sharpened_rgb(red):
+    """Reveal shifts in satpy's 2×2 groups as changes in the sharpened channels."""
+    from satpy.composites.resolution import SelfSharpenedRGB
+
+    green = xr.ones_like(red)
+    return SelfSharpenedRGB("day")([red, green, green]).values
+
+
+def test_abi_alignment_keeps_sharpened_pixels():
+    values = np.random.default_rng(42).uniform(1, 100, (336 + 8, 20)).astype(np.float32)
+    red = xr.DataArray(
+        da.from_array(values, chunks=(336, -1)), dims=("y", "x"), attrs={"sensor": "abi", "resolution": 500}
+    )
+    expected = sharpened_rgb(red)
+    render._align_abi_bands({"C02": red})
+    np.testing.assert_array_equal(sharpened_rgb(red), expected)
+
+
+def test_abi_chunks_cover_the_same_rows_at_every_resolution():
+    def band(resolution, sensor="abi"):
+        size = 768 * 500 // resolution
+        return xr.DataArray(
+            da.zeros((size, size), chunks=(72, -1)),
+            dims=("y", "x"),
+            attrs={"resolution": resolution, "sensor": sensor},
+        )
+
+    bands = {size: band(size) for size in (500, 1000, 2000)}
+    mask = band(2000, "other")
+    render._align_abi_bands({**bands, "mask": mask})
+    assert bands[500].chunks[0][0] == 168
+    for size, data in bands.items():
+        assert tuple(rows * (size // 500) for rows in data.chunks[0]) == bands[500].chunks[0]
+    assert mask.chunks[0][0] == 72
+
+
 def write_rendering(path, alpha):
     """Write a Rendering of GOES-East's full disk, opaque where ``alpha`` is."""
     import rasterio

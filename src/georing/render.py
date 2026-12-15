@@ -164,7 +164,12 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
     from georing.lights import layer as lights
 
     scn = open_disk(position, disk_dir)
-    scn.load([recipe])
+    if position in ("goes-east", "goes-west"):
+        scn.load([recipe], generate=False)
+        _align_abi_bands(scn)
+        scn.generate_possible_composites(unload=True)
+    else:
+        scn.load([recipe])
     # satpy has now made what it can without resampling. The night layer is
     # stuck on its two static images, which sit on their own lat/lon grids
     # (satpy issue #2733). The land mask goes onto the infrared grid, where
@@ -189,6 +194,21 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
             scn[ds_id] = static_on_grid(scn[ds_id], coarsest.attrs["area"], coarsest)
     scn.generate_possible_composites(unload=True)
     return scn
+
+
+def _align_abi_bands(scn) -> None:
+    """Give each ABI band the same chunk boundaries after native resampling.
+
+    Otherwise the day layer has 336 rows per chunk and the night layer
+    288. Matching them for twilight makes satpy compute the same sun and
+    satellite angles a second time on the resulting irregular chunks.
+    """
+    for band in scn.values():
+        if band.dims != ("y", "x") or band.attrs.get("sensor") != "abi":
+            continue
+        rows = {500: 168, 1000: 84, 2000: 42}.get(band.attrs["resolution"])
+        if rows:
+            band.data = band.data.rechunk({0: rows})
 
 
 def sun_zenith(coarse, fine):

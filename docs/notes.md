@@ -928,6 +928,16 @@ the high-cloud layer can ignore.
 
 **Memory and time**
 - Computing the sun and satellite angles dominates memory.
+- On GOES the day layer came in chunks of 336 rows and the night layer
+  in 288. Matching their boundaries for twilight made satpy compute the
+  same angles twice. The render now groups the 500 m, 1 km and 2 km
+  bands in 168, 84 and 42 rows before satpy makes either layer. The
+  boundaries then agree on the finest grid and dask shares the angles.
+  Rendering GOES-East for 2026-11-10 18:00 UTC on eight cores with the
+  city lights already warped took 141 s against 180 s before, one run
+  each on 2026-12-15. Peak RSS fell from 13.9 to 9.6 GiB. The temporary
+  GeoTIFF grew from 995 to 1,362 MB. All four channels matched at all
+  470,716,416 pixels.
 - `scn.load([...], generate=False)` before resampling saves time and memory for
   composites that mix resolutions, but not for `geo_color`: its cloud
   compositors build whole-Disk arrays in memory, so making the night layer at
@@ -1550,6 +1560,20 @@ Mosaic. The five-Disk builds include Meteosat-9.
   24.25 GiB of RSS, sampled once a second. Prefect failed to record task
   events, so the step times come from those samples and the flow log.
   The 272 MB WebP Mosaic matched the one built on 2026-12-14 byte for byte.
+- The next run combined GOES band alignment and parallel Himawari
+  unpacking. The two changes were not timed separately on a full Slot.
+  The flow took **14 min 26 s** and the command took 14 min 32 s.
+  The machine and thread counts were the same. All five
+  grids were reused and downloading the same 3.39 GB took 115 s.
+  GOES-West and GOES-East arrived first and rendered together in 272
+  and 275 s. Himawari took 366 s, Meteosat-9 took 7 s and MTG-I1 took
+  406 s. The last render finished 709 s into the flow. The join took
+  116 s and the encode 40 s. The Mosaic again matched byte for byte.
+  The Disks arrived in a different order in the two runs. Himawari and
+  MTG-I1 overlapped for 353 s against about 30 s before. The step
+  processes together peaked at 33.59 GiB of RSS against 24.25 GiB,
+  sampled once a second. The command used 11,502 CPU seconds against
+  9,980 even though the flow finished 62 s sooner.
 - A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole
