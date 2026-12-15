@@ -1,8 +1,11 @@
+import bz2
 import logging
 import warnings
+from pathlib import Path
 
 import dask.array as da
 import numpy as np
+import pytest
 import xarray as xr
 from pyresample.geometry import AreaDefinition
 
@@ -169,3 +172,36 @@ def test_a_rendering_that_lacks_part_of_its_disk_says_how_much(tmp_path):
     lacking[size // 2 :, size // 2 :] = 0
     write_rendering(tmp_path / "lacking.tif", lacking)
     assert abs(render.missing_share(str(tmp_path / "lacking.tif")) - 0.25) < 0.01
+
+
+def test_himawari_reads_unpacked_segments_until_the_writer_finishes(tmp_path, monkeypatch):
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    segments = {"HS_a.DAT": b"first", "HS_b.DAT": b"second"}
+    for name, data in segments.items():
+        (disk / (name + ".bz2")).write_bytes(bz2.compress(data))
+    (disk / ".complete").touch()
+    (disk / "HS_c.DAT.bz2.part").touch()
+    paths = []
+
+    def read(position, disk_dir, grid_dir, dest, threads):
+        paths.append(Path(disk_dir))
+        assert {file.name: file.read_bytes() for file in paths[0].iterdir()} == segments
+        return {"missing_share": 0.0}
+
+    monkeypatch.setattr(render, "_render", read)
+    assert render.render_disk("himawari", str(disk), "", "", 2) == {"missing_share": 0.0}
+    assert not paths[0].exists()
+    assert len(list(disk.iterdir())) == 4
+
+
+def test_bad_himawari_segment_fails_before_rendering(tmp_path, monkeypatch):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(render.tempfile, "tempdir", str(scratch))
+    (tmp_path / "HS_a.DAT.bz2").write_bytes(b"bad")
+    (tmp_path / "HS_b.DAT.bz2").write_bytes(bz2.compress(b"good"))
+    monkeypatch.setattr(render, "_render", lambda *args: pytest.fail("rendered a broken Disk"))
+    with pytest.raises(OSError):
+        render.render_disk("himawari", str(tmp_path), "", "", 2)
+    assert not list(scratch.iterdir())

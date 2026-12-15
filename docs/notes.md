@@ -910,8 +910,17 @@ the high-cloud layer can ignore.
 
 **Readers**
 - `abi_l1b` for GOES.
-- `ahi_hsd` for Himawari. It decompresses each `.bz2` segment to a temporary
-  file, with `pbzip2` if that is on the path. Allow scratch space for it.
+- `ahi_hsd` for Himawari. Given `.bz2` files, satpy unpacks one segment at
+  a time. Even with `pbzip2` installed the step's `OMP_NUM_THREADS=1`
+  gives it one thread. The render now unpacks the 60 segments in parallel
+  with Python's `bz2`, largest first, using the render's thread count.
+  The files stay on scratch until satpy finishes writing the Rendering.
+  Opening the 2026-11-10 06:00 UTC Disk took 6.0 s against 40.0 s with
+  satpy alone on eight cores, one run each without `pbzip2`. The worker
+  image includes `pbzip2`. Its previous opening time was not measured.
+  The two sets of unpacked files matched byte for byte and each occupied
+  1.82 GB. The flow removes the Slot's scratch directory, including
+  `TMPDIR`, even when the render step times out.
 - `fci_l1c_nc` for Meteosat, given both collections' files together. The data
   is compressed: `import hdf5plugin` before reading, or the read fails with
   "NetCDF: Filter error". It takes the infrared bands from the high-resolution

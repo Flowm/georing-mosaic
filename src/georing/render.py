@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import bz2
 import logging
 import os
+import shutil
+import tempfile
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RECIPE = "georing"  # the satpy composite under src/georing/satpy
@@ -49,6 +53,29 @@ def render_disk(position: str, disk_dir: str, grid_dir: str, dest: str, threads:
     Returns ``{"missing_share": ...}``, the share of the disk the Rendering
     is transparent in (`missing_share`).
     """
+    # satpy unpacks the segments one at a time. Keep all of them available
+    # until the writer has finished reading the lazy arrays.
+    if position == "himawari":
+        segments = sorted(Path(disk_dir).glob("HS_*.DAT.bz2"), key=lambda p: p.stat().st_size, reverse=True)
+        if segments and not any(Path(disk_dir).glob("HS_*.DAT")):
+            with tempfile.TemporaryDirectory() as tmp:
+                _unpack_himawari(segments, Path(tmp), threads)
+                return _render(position, tmp, grid_dir, dest, threads)
+    return _render(position, disk_dir, grid_dir, dest, threads)
+
+
+def _unpack_himawari(segments: list[Path], directory: Path, threads: int) -> None:
+    """Start with the largest segments so they do not finish alone."""
+
+    def unpack(segment: Path) -> None:
+        with bz2.open(segment, "rb") as source, (directory / segment.stem).open("wb") as target:
+            shutil.copyfileobj(source, target, length=1024 * 1024)
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        list(pool.map(unpack, segments))
+
+
+def _render(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> dict:
     scn = load_recipe(position, disk_dir, grid_dir)
     position_tags = satellite_position_tags(scn)
     native = scn.resample(scn.finest_area(), resampler="native")

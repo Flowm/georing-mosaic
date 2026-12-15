@@ -1,7 +1,8 @@
 # The worker: the georing package with its static files, on Python 3.14.
 FROM python:3.14-slim-bookworm
 
-# pbzip2 unpacks Himawari's segments on all cores. rasterio's wheel needs libexpat.
+# satpy can use pbzip2 when opening compressed segments directly, as in georing-compare.
+# rasterio's wheel needs libexpat.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends pbzip2 libexpat1 \
     && rm -rf /var/lib/apt/lists/*
