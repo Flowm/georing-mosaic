@@ -52,8 +52,8 @@ class InDataStore(Satellite):
     collections: tuple[str, ...] = ()
     # The product's files that make the Disk, by their names.
     entries: str = ""
-    # How many of them there are in all the collections.
-    expected_files: int = 0
+    # A single file, or numbered chunks 1 through this many in each collection.
+    chunks_per_product: int | None = None
 
 
 @dataclass(frozen=True)
@@ -113,8 +113,8 @@ SATELLITE_SET: tuple[Satellite, ...] = (
         # Normal resolution and high resolution: 40 body chunks each. satpy
         # cannot open the trailer chunk, so it is left out.
         collections=("EO:EUM:DAT:0662", "EO:EUM:DAT:0665"),
-        entries=r"-BODY-.*\.nc$",
-        expected_files=80,
+        entries=r"-BODY-.*?(?P<chunk>\d{4})\.nc$",
+        chunks_per_product=40,
     ),
     InDataStore(
         "meteosat-iodc",
@@ -123,7 +123,6 @@ SATELLITE_SET: tuple[Satellite, ...] = (
         # Indian Ocean Data Coverage: one native-format file per scan.
         collections=("EO:EUM:DAT:MSG:HRSEVIRI-IODC",),
         entries=r"\.nat$",
-        expected_files=1,
         pixel_km=3.0,
     ),
 )

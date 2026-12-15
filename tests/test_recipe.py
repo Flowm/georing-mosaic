@@ -13,8 +13,9 @@ from georing.recipe import (
 def image(pixels: list[list[float]], bands: str = "RGB") -> XRImage:
     """Build an image of one row whose pixels are given as channel tuples on 0 to 255."""
     data = np.array(pixels, dtype=np.float32).T[:, None, :] / 255
-    return XRImage(xr.DataArray(da.from_array(data, chunks=(1, 1, 2)), dims=("bands", "y", "x"),
-                                coords={"bands": list(bands)}))
+    return XRImage(
+        xr.DataArray(da.from_array(data, chunks=(1, 1, 2)), dims=("bands", "y", "x"), coords={"bands": list(bands)})
+    )
 
 
 def levels(data: xr.DataArray) -> list[list[int]]:
@@ -22,8 +23,13 @@ def levels(data: xr.DataArray) -> list[list[int]]:
 
 
 def test_each_channel_follows_its_own_curve():
-    out = channel_curves(image([[100, 100, 100], [50, 50, 50]]), xp=[0, 100, 255],
-                         red=[0, 110, 255], green=[0, 120, 255], blue=[0, 130, 255])
+    out = channel_curves(
+        image([[100, 100, 100], [50, 50, 50]]),
+        xp=[0, 100, 255],
+        red=[0, 110, 255],
+        green=[0, 120, 255],
+        blue=[0, 130, 255],
+    )
     assert levels(out) == [[110, 120, 130], [55, 60, 65]]
 
 
@@ -53,9 +59,12 @@ def test_only_the_coldest_cloud_tops_are_opaque_so_storms_keep_their_shading():
     layer = yaml.safe_load(text)["composites"]["georing_high_clouds"]
     kwargs = {k: layer[k] for k in ("transition_min_limits", "transition_max", "transition_gamma")}
     area = AreaDefinition("equator", "", "", "EPSG:4326", 4, 1, (0, -0.5, 4, 0.5))
-    bt = xr.DataArray(da.from_array(np.array([[300.0, 250.0, 200.0, 175.0]]), chunks=(1, 4)), dims=("y", "x"),
-                      coords={"y": [0.0], "x": [0.5, 1.5, 2.5, 3.5]},
-                      attrs={"area": area})
+    bt = xr.DataArray(
+        da.from_array(np.array([[300.0, 250.0, 200.0, 175.0]]), chunks=(1, 4)),
+        dims=("y", "x"),
+        coords={"y": [0.0], "x": [0.5, 1.5, 2.5, 3.5]},
+        attrs={"area": area},
+    )
     alpha = HighCloudCompositor("high", **kwargs)([bt]).sel(bands="A").values[0]
     assert alpha[0] == 0 and alpha[-1] == 1
     # Tops at 200 K, a deep storm's, are still partly see-through.
@@ -92,7 +101,9 @@ def test_twilight_keeps_the_day_layer_until_the_haze_is_stretched_out():
 
     day, night = np.array([0.5, 0.5, 0.5]), np.array([0.2, 0.2, 0.2])
     sunz = np.array([70.0, 76.5, 77.0, 80.0])
-    out = twilight(day.repeat(4)[:4], night.repeat(4)[:4], sunz, weight=np.ones(4), gain=1.4, offset=51, start=76, end=78)
+    out = twilight(
+        day.repeat(4)[:4], night.repeat(4)[:4], sunz, weight=np.ones(4), gain=1.4, offset=51, start=76, end=78
+    )
     # Untouched before 76 degrees, then in on a smooth step: 0.156 of the way
     # at a quarter, half at 77, fully from 78 on, so no edge shows.
     np.testing.assert_allclose(out, [0.5, 0.5 * (1 + 0.4 * 0.15625) - 0.2 * 0.15625, 0.5 * 1.2 - 0.1, 0.5 * 1.4 - 0.2])
@@ -101,12 +112,28 @@ def test_twilight_keeps_the_day_layer_until_the_haze_is_stretched_out():
 def test_twilight_mixes_the_layers_as_light():
     from georing.recipe import twilight
 
-    out = twilight(np.array([1.0]), np.array([0.0]), np.array([84.0]), weight=np.array([0.5]),
-                   gain=1.0, offset=0.0, start=76, end=78)
+    out = twilight(
+        np.array([1.0]),
+        np.array([0.0]),
+        np.array([84.0]),
+        weight=np.array([0.5]),
+        gain=1.0,
+        offset=0.0,
+        start=76,
+        end=78,
+    )
     # Half the light of white is brighter than half the display value.
     np.testing.assert_allclose(out, [0.5 ** (1 / 2.2)])
-    night = twilight(np.array([1.0]), np.array([0.3]), np.array([90.0]), weight=np.array([0.0]),
-                     gain=1.4, offset=51, start=76, end=78)
+    night = twilight(
+        np.array([1.0]),
+        np.array([0.3]),
+        np.array([90.0]),
+        weight=np.array([0.0]),
+        gain=1.4,
+        offset=51,
+        start=76,
+        end=78,
+    )
     np.testing.assert_allclose(night, [0.3])
 
 
@@ -125,8 +152,12 @@ def test_the_twilight_compositor_stretches_and_blends_by_sun_zenith(monkeypatch)
 
     def layer(values):
         data = np.array(values, dtype=np.float64).T[:, None, :]
-        return xr.DataArray(da.from_array(data, chunks=(3, 1, 5)), dims=("bands", "y", "x"),
-                            coords={"bands": list("RGB")}, attrs={"area": area})
+        return xr.DataArray(
+            da.from_array(data, chunks=(3, 1, 5)),
+            dims=("bands", "y", "x"),
+            coords={"bands": list("RGB")},
+            attrs={"area": area},
+        )
 
     sunz = grid([70.0, 80.0, 90.0, 70.0, 70.0])
     # The last two pixels look straight into the sun's reflection.
@@ -135,9 +166,20 @@ def test_the_twilight_compositor_stretches_and_blends_by_sun_zenith(monkeypatch)
     # The weights come from the sun zenith above, not one worked out again.
     monkeypatch.setattr(angles, "get_cos_sza", lambda data: pytest.fail("sun zenith worked out twice"))
     orbit = {"satellite_actual_latitude": -6.5, "satellite_actual_longitude": 46.1, "satellite_actual_altitude": 3.6e7}
-    comp = TwilightCompositor("georing", lim_low=82, lim_high=86, gain=(1.0, 1.0, 1.2), offset=(0, 0, 51),
-                              stretch_start=76, stretch_end=78, glare_sun=(60, 65), glare_angle=(20, 40),
-                              burnt=(0.88, 0.98), neutral_view=(68, 80), neutral_bright=(0.55, 0.7))
+    comp = TwilightCompositor(
+        "georing",
+        lim_low=82,
+        lim_high=86,
+        gain=(1.0, 1.0, 1.2),
+        offset=(0, 0, 51),
+        stretch_start=76,
+        stretch_end=78,
+        glare_sun=(60, 65),
+        glare_angle=(20, 40),
+        burnt=(0.88, 0.98),
+        neutral_view=(68, 80),
+        neutral_bright=(0.55, 0.7),
+    )
     day = layer([[0.5] * 3] * 3 + [[1.0] * 3, [0.5] * 3])
     day.attrs["orbital_parameters"] = orbit
     sea = grid([0.0] * 5)
@@ -175,15 +217,31 @@ def test_bright_ground_seen_slantwise_loses_its_tint(monkeypatch):
     # Cyan ice at 85, 74 and 50 degrees from vertical, and dark blue sea at 85.
     satz = grid([85.0, 74.0, 50.0, 85.0])
     monkeypatch.setattr(angles, "get_angles", lambda data: (grid([0.0] * 4), satz, grid([0.0] * 4), grid([40.0] * 4)))
-    comp = TwilightCompositor("georing", lim_low=82, lim_high=86, gain=(1.0, 1.0, 1.0), offset=(0, 0, 0),
-                              stretch_start=76, stretch_end=78, glare_sun=(60, 65), glare_angle=(20, 40),
-                              burnt=(0.88, 0.98), neutral_view=(68, 80), neutral_bright=(0.55, 0.7))
+    comp = TwilightCompositor(
+        "georing",
+        lim_low=82,
+        lim_high=86,
+        gain=(1.0, 1.0, 1.0),
+        offset=(0, 0, 0),
+        stretch_start=76,
+        stretch_end=78,
+        glare_sun=(60, 65),
+        glare_angle=(20, 40),
+        burnt=(0.88, 0.98),
+        neutral_view=(68, 80),
+        neutral_bright=(0.55, 0.7),
+    )
     ice, sea = [0.75, 0.8, 0.85], [0.05, 0.15, 0.3]
     data = np.array([ice, ice, ice, sea], dtype=np.float64).T[:, None, :]
-    day = xr.DataArray(da.from_array(data), dims=("bands", "y", "x"), coords={"bands": list("RGB")},
-                       attrs={"area": area, "orbital_parameters": {"satellite_nominal_longitude": 0.0}})
-    night = xr.DataArray(da.zeros((3, 1, 4)), dims=("bands", "y", "x"), coords={"bands": list("RGB")},
-                         attrs={"area": area})
+    day = xr.DataArray(
+        da.from_array(data),
+        dims=("bands", "y", "x"),
+        coords={"bands": list("RGB")},
+        attrs={"area": area, "orbital_parameters": {"satellite_nominal_longitude": 0.0}},
+    )
+    night = xr.DataArray(
+        da.zeros((3, 1, 4)), dims=("bands", "y", "x"), coords={"bands": list("RGB")}, attrs={"area": area}
+    )
     out = comp([day, night]).values[:, 0, :]
     np.testing.assert_allclose(out[:, 0], [0.8, 0.8, 0.8])  # beyond the view ramp: grey, as bright
     np.testing.assert_allclose(out[:, 1], [0.775, 0.8, 0.825])  # half way: half the tint
@@ -232,8 +290,12 @@ def test_the_grey_is_divided_by_a_sun_no_lower_than_its_cap():
 def test_the_glint_angle_is_zero_looking_into_the_suns_reflection():
     from georing.recipe import glint_angle
 
-    out = glint_angle(np.array([60.0, 60.0, 0.0]), np.array([60.0, 60.0, 0.0]),
-                      np.array([90.0, 90.0, 0.0]), np.array([270.0, 90.0, 0.0]))
+    out = glint_angle(
+        np.array([60.0, 60.0, 0.0]),
+        np.array([60.0, 60.0, 0.0]),
+        np.array([90.0, 90.0, 0.0]),
+        np.array([270.0, 90.0, 0.0]),
+    )
     # Sun in the east, satellite as low in the west; on the same side; both overhead.
     np.testing.assert_allclose(out, [0.0, 120.0, 0.0], atol=1e-4)
 
@@ -248,8 +310,9 @@ def test_near_the_suns_reflection_is_one_within_the_angle_and_none_beyond():
 def test_a_low_sun_glares_where_the_view_is_near_its_reflection():
     from georing.recipe import glare
 
-    out = glare(np.array([60.0, 70.0, 80.0, 80.0, 80.0]), np.array([10.0, 10.0, 10.0, 30.0, 50.0]),
-                sun=(65, 75), angle=(20, 40))
+    out = glare(
+        np.array([60.0, 70.0, 80.0, 80.0, 80.0]), np.array([10.0, 10.0, 10.0, 30.0, 50.0]), sun=(65, 75), angle=(20, 40)
+    )
     # A high sun; halfway down; low; low but further off; low and far off.
     np.testing.assert_allclose(out, [0.0, 0.5, 1.0, 0.5, 0.0])
 
@@ -265,16 +328,16 @@ def test_the_night_layer_is_missing_where_the_satellite_scanned_no_infrared(monk
 
     def layer(values, bands):
         data = np.array(values, dtype=np.float64).T[:, None, :]
-        out = xr.DataArray(da.from_array(data), dims=("bands", "y", "x"), coords={"bands": list(bands)},
-                           attrs={"area": area})
+        out = xr.DataArray(
+            da.from_array(data), dims=("bands", "y", "x"), coords={"bands": list(bands)}, attrs={"area": area}
+        )
         out.attrs["mode"] = bands
         return out
 
     # Clear sky (transparent cloud) over the lights, all three pixels; satpy fills the clouds everywhere.
     clouds = layer([[0.0, 0.0]] * 3, "LA")
     lights = layer([[0.2, 0.2, 0.2]] * 3, "RGB")
-    infrared = xr.DataArray(da.from_array(np.array([[250.0, np.nan, 280.0]])), dims=("y", "x"),
-                            attrs={"area": area})
+    infrared = xr.DataArray(da.from_array(np.array([[250.0, np.nan, 280.0]])), dims=("y", "x"), attrs={"area": area})
     out = SeenBackground("georing_night")([clouds, lights, infrared]).values[:, 0, :]
     np.testing.assert_allclose(out[:, 0], [0.2, 0.2, 0.2])  # the lights show under clear sky
     assert np.isnan(out[:, 1]).all()  # no infrared, no night layer: a neighbour may fill it

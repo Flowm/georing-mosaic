@@ -240,7 +240,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Satellite</th><th>View angle</th><th title="Footprint on the ground: across × along the line of sight">Pixel, km</th><th title="The view angle at which a 1 km pixel is as large as this one">Pixel rank</th><th title="Glint penalty">+ Glint</th><th title="Haze penalty">+ Haze</th><th>= Rank</th><th>Share</th></tr></thead>
+          <thead><tr><th>Satellite</th><th>View angle</th><th title="Footprint on the ground: across × along the line of sight">Pixel, km</th><th title="The view angle at which a 1 km pixel is as large as this one" id="pixelRankLabel">Pixel rank</th><th title="Glint penalty">+ Glint</th><th title="Haze penalty">+ Haze</th><th id="rankLabel">= Rank</th><th>Share</th></tr></thead>
           <tbody id="readout"></tbody>
         </table>
       </div>
@@ -503,31 +503,18 @@
         if (pw * p[owner] > 0.5) { glintMask[o + 3] = Math.min(255, 60 + 195 * Math.min(pw * p[owner] / C.PENALTY_FEATHER_CAP_DEG, 1)); glinted += w; }
       }
     }
-    if (todayOwners && state.today) {
-      // Best-view selection's Seam lines, dashed, under the variant's.
-      const lineCol = theme.dark ? [255, 255, 255] : [20, 24, 32], mix = 0.75;
+    if (todayOwners && state.today) drawSeams(todayOwners, theme.dark ? [255, 255, 255] : [20, 24, 32], 0.75, true);
+    if (state.lines) drawSeams(owners, theme.ink, 0.8, false);
+
+    function drawSeams(selected, ink, mix, dashed) {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        if (((x + y) >> 1) % 3 === 2) continue;
-        const k = y * W + x, o = todayOwners[k];
+        if (dashed && ((x + y) >> 1) % 3 === 2) continue;
+        const k = y * W + x, o = selected[k];
         if (o < 0) continue;
-        const right = x + 1 < W ? todayOwners[k + 1] : todayOwners[y * W];
-        const down = y + 1 < H ? todayOwners[k + W] : -1;
+        const right = x + 1 < W ? selected[k + 1] : selected[y * W];
+        const down = y + 1 < H ? selected[k + W] : -1;
         if ((right >= 0 && right !== o) || (down >= 0 && down !== o)) {
-          const q = 4 * k;
-          px[q] += (lineCol[0] - px[q]) * mix; px[q + 1] += (lineCol[1] - px[q + 1]) * mix; px[q + 2] += (lineCol[2] - px[q + 2]) * mix;
-        }
-      }
-    }
-    if (state.lines) {
-      const ink = theme.ink, mix = 0.8;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const k = y * W + x, o = owners[k];
-        if (o < 0) continue;
-        const right = x + 1 < W ? owners[k + 1] : owners[y * W];
-        const down = y + 1 < H ? owners[k + W] : -1;
-        if ((right >= 0 && right !== o) || (down >= 0 && down !== o)) {
-          const q = 4 * k;
-          px[q] += (ink[0] - px[q]) * mix; px[q + 1] += (ink[1] - px[q + 1]) * mix; px[q + 2] += (ink[2] - px[q + 2]) * mix;
+          for (let i = 0; i < 3; i++) px[4 * k + i] += (ink[i] - px[4 * k + i]) * mix;
         }
       }
     }
@@ -729,7 +716,7 @@
     };
     st.area.forEach((v, i) => set(i, v, st.areaToday ? st.areaToday[i] : null));
     set("none", st.unseen);
-    $("shareSub").textContent = `Each satellite's weighted share of the surface${st.areaToday ? ", without the glint and haze penalties; the tick is its share under best-view selection" : ""}. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite that sees glint there. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
+    $("shareSub").textContent = `Each satellite's weighted share of the surface${st.areaToday ? ", without the glint and haze penalties; the tick is its share under best-view selection" : ""}. ${pct(st.blended)} of it lies in a Seam, where two Renderings blend; ${pct(st.glinted)} is taken by a satellite penalised for glint or haze. The pixel it shows is ${st.meanSize.toFixed(2)} km on average (${state.band === "red" ? "red band" : state.band === "blue" ? "blue and green" : "infrared"}).`;
     const d = last.when;
     $("shareSlot").textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:00 UTC`;
   }
@@ -744,25 +731,30 @@
     const gg = last.g, cell = Math.min(gg.H - 1, Math.max(0, Math.floor((90 - lat) / gg.step))) * gg.W
       + Math.min(gg.W - 1, Math.max(0, Math.floor((lon + 180) / gg.step)));
     const water = 1 - gg.land[cell];
+    const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
+    const pwBase = C.penaltyWeight(sunUp), pw = state.glint ? pwBase : 0;
+    const twilight = pw > 0 && pw < 1;
+    $("pixelRankLabel").textContent = twilight ? "Night rank" : "Pixel rank";
+    $("rankLabel").textContent = twilight ? "Day rank" : "= Rank";
     const surface = water ? "sea" : "land";
     for (let i = 0; i < N; i++) {
       const z = C.viewAngle(lat, lon, last.pos[i]);
       full.push(z);
       a[i] = state.enabled[i] ? z : NaN;
-      const on = state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG;
+      const on = pwBase > 0 && state.enabled[i] && z <= C.MAX_VIEW_ZENITH_DEG;
+      if (!on) continue;
       const v = C.satVector(last.pos[i][1]);
-      gl[i] = on ? C.glintPenalty(cl, sl, co, so, sun, v) : 0;
-      hz[i] = on ? C.hazePenalty(cl, sl, co, so, sun, v, z, water) : 0;
+      const penalty = C.penalties(cl, sl, co, so, sun, v, z, water);
+      gl[i] = penalty.glint;
+      hz[i] = penalty.haze;
       pb[i] = gl[i] + hz[i];
       p[i] = state.glint ? pb[i] : 0;
     }
-    const sunUp = cl * (sun[0] * co + sun[1] * so) + sun[2] * sl;
-    const pwBase = C.penaltyWeight(sunUp), pw = state.glint ? pwBase : 0;
     const rk = Array.from(a, (z, i) => C.pixelRank(SATS[i], z) + p[i]);
     const owner = C.shares(a, p, sh, pw);
     const ownerToday = variant() ? C.shares(a, pb, new Float64Array(N), pwBase) : owner;
     const sunElev = Math.asin(Math.max(-1, Math.min(1, sunUp))) / RAD;
-    const weighed = !state.glint ? "" : pw >= 1 ? "" : pw > 0 ? ` · penalties at ${pct(pw)}` : " · no penalties (night layer)";
+    const weighed = !state.glint ? "" : pw >= 1 ? "" : twilight ? ` · day ${pct(pw)}, night ${pct(1 - pw)}` : " · no penalties (night layer)";
     $("where").textContent = `${fmtLat(lat)} ${fmtLon(lon)} · ${surface} · sun ${sunElev.toFixed(0)}°${weighed}`;
     const order = SATS.map((_, i) => i).sort((x, y) => full[x] - full[y]);
     $("readout").innerHTML = order.map((i) => {
@@ -771,7 +763,7 @@
       const live = !off && !beyond;
       const deg = (v) => (v > 0.05 ? `+${v.toFixed(1)}°` : "—");
       const pr = live ? `${C.pixelRank(SATS[i], z).toFixed(1)}°` : "";
-      const g = live && state.glint ? deg(gl[i]) : "", h = live && state.glint ? deg(hz[i]) : "";
+      const g = live && pw > 0 ? deg(gl[i]) : "", h = live && pw > 0 ? deg(hz[i]) : "";
       const rank = live ? `${rk[i].toFixed(1)}°` : "";
       const share = off ? "left out" : beyond ? "past limb" : pct(sh[i]);
       const cls = [off || beyond ? "off" : "", i === owner ? "owner" : ""].join(" ");
@@ -800,7 +792,10 @@
       const finest = lowest((i) => C.pixelRank(SATS[i], a[i]));
       const name = (i) => SATS[i].platform;
       const why = (i) => (gl[i] >= hz[i] ? "the sun's glint" : "haze in its slanted, sunlit view");
-      if (seen.length > 1) {
+      if (twilight && seen.length > 1) {
+        const byDay = lowest((i) => rk[i]);
+        verdict += ` By day ${name(byDay)} ranks lowest, by night ${name(finest)}. The shares mix both selections.`;
+      } else if (seen.length > 1) {
         if (finest !== steepest) verdict += ` ${name(steepest)} sees it most steeply, but ${name(finest)}'s finer pixel ranks lower.`;
         if (finest !== owner) verdict += ` ${name(finest)} gives way to ${name(owner)}: ${why(finest)} adds ${p[finest].toFixed(0)}° to its rank.`;
         else if (p[owner] > 0.05) verdict += ` ${name(owner)} sees ${why(owner)} here (+${p[owner].toFixed(0)}°), yet still ranks lowest.`;

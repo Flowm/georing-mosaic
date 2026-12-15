@@ -69,8 +69,9 @@ not a reference. Never the name of anything produced here.
 
 **Comparison scene**:
 A fixed place and time at which a Rendering is judged against GeoColor. There
-are twenty-three in two sets. The twenty-one of the **tuning set**
-(2026-11-10, and four from 15 to 19 November for a low sun and the limbs) are
+are twenty-five in two sets. The twenty-three of the **tuning set**
+(2026-11-10, four from 15 to 19 November for a low sun, the limbs and glint,
+and two on 12 December for low cloud by night) are
 what the Recipe is fitted to and looked at. The two of the **holdout set**
 (MTG-I1 on 2026-11-14; other places) are only measured, never tuned against:
 they tell whether a change holds where it was not made.

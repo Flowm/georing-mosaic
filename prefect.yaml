@@ -1,6 +1,6 @@
 # The deployment the worker registers when it starts.
 name: georing
-prefect-version: 3.9.2
+prefect-version: 3.9.8
 
 # Without this, Prefect records the directory of whoever ran `prefect deploy`.
 pull:

@@ -105,9 +105,22 @@ class ColourTable(GenericCompositor):
     The Recipe (``seviri.yaml``) says why each is where it is.
     """
 
-    def __init__(self, name, *, filename, sun_limit, view_limit, fade_width,
-                 table_top, top_width, grey_sun_cap, glint_angle, tint_sun, tint_bright,
-                 **kwargs):
+    def __init__(
+        self,
+        name,
+        *,
+        filename,
+        sun_limit,
+        view_limit,
+        fade_width,
+        table_top,
+        top_width,
+        grey_sun_cap,
+        glint_angle,
+        tint_sun,
+        tint_bright,
+        **kwargs,
+    ):
         with np.load(Path(__file__).parent / "satpy" / filename) as f:
             self.centres, self.table = f["centres"], f["table"]
         self.sun = (sun_limit, sun_limit + fade_width)
@@ -124,7 +137,11 @@ class ColourTable(GenericCompositor):
         projectables = self.match_data_arrays(projectables)
         bands = da.stack([p.data for p in projectables[:3]]).rechunk({0: 3})
         colour = da.map_blocks(
-            colour_from_table, bands, self.centres, self.table, dtype=bands.dtype,
+            colour_from_table,
+            bands,
+            self.centres,
+            self.table,
+            dtype=bands.dtype,
         )
         sat_azimuth, satz, sun_azimuth, sunz = get_angles(projectables[0])
         land = projectables[4].squeeze("bands", drop=True) if "bands" in projectables[4].dims else projectables[4]
@@ -253,8 +270,21 @@ class TwilightCompositor(DayNightCompositor):
     the satellite sees it slantwise.
     """
 
-    def __init__(self, name, *, gain, offset, stretch_start, stretch_end, glare_sun, glare_angle, burnt,
-                 neutral_view, neutral_bright, **kwargs):
+    def __init__(
+        self,
+        name,
+        *,
+        gain,
+        offset,
+        stretch_start,
+        stretch_end,
+        glare_sun,
+        glare_angle,
+        burnt,
+        neutral_view,
+        neutral_bright,
+        **kwargs,
+    ):
         self.gain, self.offset = tuple(gain), tuple(offset)
         self.stretch = (stretch_start, stretch_end)
         self.glare_sun, self.glare_angle, self.burnt = tuple(glare_sun), tuple(glare_angle), tuple(burnt)
@@ -309,8 +339,15 @@ class TwilightCompositor(DayNightCompositor):
         colour = mean + (colour - mean) * (1 - _ramp(self._satz, self.neutral_view) * _ramp(mean, self.neutral_bright))
         data = []
         for i, b in enumerate("RGB"):
-            band = twilight(colour.sel(bands=b), night_data.sel(bands=b), self._sunz, weights,
-                            self.gain[i], self.offset[i], *self.stretch)
+            band = twilight(
+                colour.sel(bands=b),
+                night_data.sel(bands=b),
+                self._sunz,
+                weights,
+                self.gain[i],
+                self.offset[i],
+                *self.stretch,
+            )
             band.attrs = attrs
             data.append(band)
         return data
@@ -321,27 +358,22 @@ def curve(values: np.ndarray, xp: np.ndarray, fp: np.ndarray) -> np.ndarray:
     return np.interp(values, xp, fp).astype(values.dtype)
 
 
-def _recolour(img, source, xp, curves):
-    """Replace the colour bands of ``img`` by ``source`` mapped through ``curves``."""
-    data = img.data
-    xp = np.asarray(xp, dtype=float) / 255
-    bands = [
-        da.map_blocks(curve, source(band), xp, np.asarray(fp, dtype=float) / 255, dtype=data.dtype)
-        for band, fp in zip("RGB", curves, strict=True)
-    ]
-    if "A" in data["bands"].values:
-        bands.append(data.sel(bands="A").data)
-    data.data = da.stack(bands)
-    return data
-
-
 def channel_curves(img, xp, red, green, blue, **kwargs):
     """Map each colour channel through its own tone curve.
 
     ``xp`` holds the input levels; ``red``, ``green`` and ``blue`` hold what
     each channel becomes at those levels.
     """
-    return _recolour(img, lambda band: img.data.sel(bands=band).data, xp, (red, green, blue))
+    data = img.data
+    xp = np.asarray(xp, dtype=float) / 255
+    bands = [
+        da.map_blocks(curve, data.sel(bands=band).data, xp, np.asarray(fp, dtype=float) / 255, dtype=data.dtype)
+        for band, fp in zip("RGB", (red, green, blue), strict=True)
+    ]
+    if "A" in data["bands"].values:
+        bands.append(data.sel(bands="A").data)
+    data.data = da.stack(bands)
+    return data
 
 
 def uniform_luminance(img, level, **kwargs):
@@ -358,4 +390,3 @@ def uniform_luminance(img, level, **kwargs):
     bands += [data.sel(bands=b).data for b in data["bands"].values if b != "L"]
     data.data = da.stack(bands)
     return data
-

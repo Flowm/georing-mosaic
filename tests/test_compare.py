@@ -5,8 +5,7 @@ from georing.compare import COMPARISON_SCENES, merge_report, select, worst_chann
 
 def test_a_run_of_some_scenes_keeps_the_figures_of_the_others(tmp_path):
     path = tmp_path / "difference.json"
-    merge_report(path, {"day": {"mean_abs_difference": [1, 2, 3]},
-                        "night": {"mean_abs_difference": [9, 9, 9]}})
+    merge_report(path, {"day": {"mean_abs_difference": [1, 2, 3]}, "night": {"mean_abs_difference": [9, 9, 9]}})
     merge_report(path, {"night": {"mean_abs_difference": [4, 5, 6]}})
     assert json.loads(path.read_text()) == {
         "day": {"mean_abs_difference": [1, 2, 3]},
@@ -48,3 +47,26 @@ def test_a_rendering_is_cropped_to_cover_the_whole_window():
     assert win.bounds(margin=4) == (-84_000.0, 33_000.0, -74_000.0, 44_000.0)
     # The window's own transform starts at its north-west corner.
     assert (win.transform.c, win.transform.f) == win.bounds()[0::3]
+
+
+def test_failure_clears_only_this_runs_scratch(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+
+    import pytest
+
+    from georing import compare
+
+    def fail(*args):
+        scratch = Path(os.environ["TMPDIR"])
+        assert scratch.parent == tmp_path / "comparison" / "tmp"
+        (scratch / "segment").touch()
+        raise LookupError("no reference")
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(compare, "tool_environment", lambda *a, **k: None)
+    monkeypatch.setattr(compare, "ours", fail)
+    with pytest.raises(LookupError):
+        compare.main(["day", "--work", str(tmp_path)])
+    assert os.environ["TMPDIR"] == str(tmp_path)
+    assert not list((tmp_path / "comparison" / "tmp").iterdir())

@@ -120,11 +120,16 @@ def build_city_lights(dest: str, secrets: dict[str, str] | None = None, threads:
         tiles = out.with_name(out.stem + ".tiles")
         tiles.mkdir(exist_ok=True)
         files = list_tiles()
-        if any(not _tile_path(f["name"], tiles).exists() for f in files):
+        # A partial listing would turn missing tiles into permanent open sea.
+        paths = [_tile_path(f["name"], tiles) for f in files]
+        expected = {tiles / f"h{h:02d}v{v:02d}.tif" for h in range(36) for v in range(1, 16)}
+        if len(paths) != len(expected) or set(paths) != expected:
+            raise ValueError(f"Expected {len(expected)} distinct tiles of {PRODUCT} for {YEAR}, h00–35 v01–15")
+        if any(not path.exists() for path in paths):
             token = earthdata_token(user, password)
             with ThreadPoolExecutor(threads) as pool:
                 list(pool.map(lambda f: _tile(f, tiles, token), files))
-        write_cog([_tile_path(f["name"], tiles) for f in files], out, threads)
+        write_cog(paths, out, threads)
         shutil.rmtree(tiles)
     return dest
 
@@ -229,9 +234,20 @@ def write_tile(radiance: np.ndarray, land: np.ndarray, h: int, v: int, path: Pat
 
     part = path.with_name(path.name + ".part")
     with rasterio.open(
-        part, "w", driver="GTiff", width=TILE_PX, height=TILE_PX, count=2, dtype="uint16",
-        crs="EPSG:4326", transform=tile_transform(h, v), tiled=True, blockxsize=480, blockysize=480,
-        compress="ZSTD", predictor=2,
+        part,
+        "w",
+        driver="GTiff",
+        width=TILE_PX,
+        height=TILE_PX,
+        count=2,
+        dtype="uint16",
+        crs="EPSG:4326",
+        transform=tile_transform(h, v),
+        tiled=True,
+        blockxsize=480,
+        blockysize=480,
+        compress="ZSTD",
+        predictor=2,
     ) as dst:
         dst.write(encode(radiance, land))
     part.rename(path)
@@ -251,25 +267,46 @@ def write_cog(tiles: list[Path], dest: Path, threads: int) -> None:
 
     whole = dest.with_name(dest.stem + ".whole.tif")
     with rasterio.open(
-        whole, "w", driver="GTiff", width=360 * PER_DEGREE, height=180 * PER_DEGREE, count=2,
-        dtype="uint16", crs="EPSG:4326", transform=from_origin(-180, 90, 1 / PER_DEGREE, 1 / PER_DEGREE),
-        tiled=True, blockxsize=480, blockysize=480, compress="ZSTD", predictor=2,
-        bigtiff="YES", sparse_ok=True, num_threads=threads,
+        whole,
+        "w",
+        driver="GTiff",
+        width=360 * PER_DEGREE,
+        height=180 * PER_DEGREE,
+        count=2,
+        dtype="uint16",
+        crs="EPSG:4326",
+        transform=from_origin(-180, 90, 1 / PER_DEGREE, 1 / PER_DEGREE),
+        tiled=True,
+        blockxsize=480,
+        blockysize=480,
+        compress="ZSTD",
+        predictor=2,
+        bigtiff="YES",
+        sparse_ok=True,
+        num_threads=threads,
     ) as dst:
         for path in tiles:
             h, v = (int(n) for n in re.match(r"h(\d\d)v(\d\d)", path.name).groups())
             with rasterio.open(path) as src:
                 dst.write(src.read(), window=Window(h * TILE_PX, v * TILE_PX, TILE_PX, TILE_PX))
         dst.update_tags(
-            product=PRODUCT, year=str(YEAR), source=f"NASA Black Marble {PRODUCT} collection 2, LAADS DAAC",
+            product=PRODUCT,
+            year=str(YEAR),
+            source=f"NASA Black Marble {PRODUCT} collection 2, LAADS DAAC",
         )
         dst.update_tags(1, layer=RADIANCE, units="nW cm-2 sr-1", scale_factor=str(SCALE))
         dst.update_tags(2, layer=LAND_WATER, meaning=f"land {LAND}, water 0")
     part = dest.with_name(dest.name + ".part")
     copy(
-        whole, part, driver="COG", compress="ZSTD", predictor="YES", blocksize=512,
-        overview_resampling="AVERAGE", bigtiff="YES", num_threads=threads,
+        whole,
+        part,
+        driver="COG",
+        compress="ZSTD",
+        predictor="YES",
+        blocksize=512,
+        overview_resampling="AVERAGE",
+        bigtiff="YES",
+        num_threads=threads,
     )
     whole.unlink()
     part.rename(dest)
-

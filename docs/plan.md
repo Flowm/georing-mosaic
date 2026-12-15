@@ -84,9 +84,9 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   higher over land and 3.3 K over sea than the other sensors': SEVIRI's
   10.8 − 3.9 µm difference runs that much above FCI's over the same clear
   ground. How both were measured is in the notes, under "SEVIRI".
-- **Comparison scenes:** a tuning set of twenty-one, seventeen on
-  2026-11-10 and the low-sun, two limb and Meteosat-9 glint scenes on 15, 16
-  and 19 November, which the Recipe is
+- **Comparison scenes:** a tuning set of twenty-three, seventeen on
+  2026-11-10, the low-sun, two limb and Meteosat-9 glint scenes on 15, 16
+  and 19 November and two low-cloud scenes on 12 December, which the Recipe is
   fitted to, and a holdout set of two at other places, which is only
   measured: Meteosat's two on 2026-11-14. Ten more holdout scenes were
   dropped when SLIDER no longer held their references: Himawari's three and
@@ -258,14 +258,16 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   bucket credentials and has only those it is handed: the two Meteosat
   downloads and the look-back for late Disks get the EUMETSAT key.
 - **One Disk's failure does not cost the Slot.** A Disk that cannot be
-  downloaded or rendered is left out and recorded as missing. A Disk the
+  downloaded or rendered is left out and recorded as missing. Without an
+  EUMETSAT key the flow skips both Meteosats without polling. A Disk the
   source does not hold by the deadline is to be expected, so its download
   task ends without failing and the run logs one warning line for it; until
   2026-11-22 the task failed, and Prefect logged each with a traceback.
 - **A Disk is whole when each of its files is there,** named by what it
   holds: each band of a GOES scan, each of the ten segments of each Himawari
   band, a product of the scan on the hour in each Meteosat collection that is
-  not cut short. Of two productions of one file the later is taken, and one
+  not cut short, with chunks 1 through 40 in each FCI collection or one
+  native file for SEVIRI. Of two productions of one file the later is taken, and one
   fetched in an earlier poll is removed. Until 2026-12-14 the files a pattern
   matched were counted, so two productions of one band could pass for a
   missing other, and a Meteosat scan both cut short (a `-PART-` product of
@@ -318,15 +320,16 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   a flow of its own at first; that put a second flow on the server whose runs
   built nothing. Beside the hourly run there is room for one or two caught-up
   Slots an hour.
-- **Renders run one at a time,** in the order their Disks arrive, so a late
-  Disk does not hold up the others. Each render uses all eight cores, so two
-  at once would finish no sooner, and the Meteosat render peaks at 20 to 22 GB.
-  Meteosat-9's render takes 7 to 48 s in the stack.
-  On a larger machine the setting `parallel_renders`
-  (`GEORING_PARALLEL_RENDERS` in `.env`) runs several at once. The worker
-  then uses eight cores for each, as one pool: a render keeps to eight
-  threads, the join and encode use them all. The compose file sets no CPU or
-  memory limit: every step pins itself to that pool.
+- **Renders run one at a time by default,** in the order their Disks arrive.
+  A render uses eight threads by default (`GEORING_CORES`). Meteosat's
+  render peaks at 20 to 22 GB. On a larger machine,
+  `GEORING_PARALLEL_RENDERS` lets the worker run several at once. The join
+  and encode use the combined thread count.
+- **Docker limits CPU time for the whole worker** with `GEORING_CPU_LIMIT`
+  (default 16 CPUs). Linux schedules the threads across the available CPUs.
+  Previously, two workers on one host both chose the first 16 logical CPUs
+  and left the other 16 mostly idle. The Prefect server has no CPU quota.
+  Compose sets no memory limit.
 - **No push notifications.** The AWS and EUMETSAT feeds exist but are not used.
 
 ### Catalogue and storage

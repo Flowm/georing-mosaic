@@ -28,6 +28,9 @@ Optimized GeoTIFFs and a static STAC catalogue.
 
 ## Working here
 
+- Change the production stack or its checkout (`georing-mosaic-prod`) only
+  when the user explicitly asks for a production change. Use a separate
+  image tag for local Docker builds so they leave production's tag intact.
 - The commands are the scripts in `pyproject.toml`; each explains itself with
   `--help`. The flow runs in the compose stack, as `compose.yaml` describes.
 - `out/` and `work/` are local and untracked. Keep `work/comparison/`: it holds

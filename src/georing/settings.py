@@ -31,12 +31,10 @@ class Settings(BaseSettings):
     # and the static files.
     work_dir: Path = Path("work")
     static_dir: Path | None = None  # default: <work_dir>/static
-    # CPUs one render uses.
+    # Worker threads per render.
     cores: int = Field(default=8, ge=1)
-    # Renders the flow runs at once. The worker then uses ``cores`` CPUs for
-    # each, as one pool, and needs memory for the largest together: Meteosat's
-    # render peaks at 22 GB, each of the others at 12. One fits 8 CPUs and
-    # 32 GB; two want 16 CPUs and 64 GB.
+    # Concurrent renders must fit in memory together. Meteosat peaks at
+    # 22 GB and each of the others at 12 GB.
     parallel_renders: int = Field(default=1, ge=1)
     # Whether the run of the hour queues rebuilds of earlier Slots that lack a
     # Disk its source now holds. Off, a lacking Disk stays lacking until a
@@ -57,7 +55,7 @@ class Settings(BaseSettings):
 
     @property
     def all_cores(self) -> int:
-        """CPUs the worker uses: those of all the renders that run at once."""
+        """Threads for the join and encode, equal to all concurrent renders combined."""
         return self.cores * self.parallel_renders
 
     @property
@@ -71,7 +69,8 @@ class Settings(BaseSettings):
 
         key, secret = self.s3_access_key_id, self.s3_secret_access_key
         return open_store(
-            self.output_url, endpoint_url=self.s3_endpoint_url,
+            self.output_url,
+            endpoint_url=self.s3_endpoint_url,
             access_key_id=key and key.get_secret_value(),
             secret_access_key=secret and secret.get_secret_value(),
         )

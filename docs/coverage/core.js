@@ -130,30 +130,28 @@
     return Math.min(1, Math.max(0, (sunUp - night) / (day - night)));
   }
 
-  // glint_penalty, for one point; `sat` is satVector of the last position.
-  function glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) {
+  // The same distance and dot products give both scattering angles.
+  function penalties(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
     const upDot = (v) => cosLat * (v[0] * cosLon + v[1] * sinLon) + v[2] * sinLat;
-    const sunUp = upDot(sun);
-    const satUp = upDot(sat);
+    const sunUp = upDot(sun), satUp = upDot(sat);
     const sunSat = sun[0] * sat[0] + sun[1] * sat[1] + sun[2] * sat[2];
     const satSat = sat[0] * sat[0] + sat[1] * sat[1] + sat[2] * sat[2];
-    const cosGlint = (2 * sunUp * satUp - sunUp - sunSat) / Math.sqrt(satSat + 1 - 2 * satUp);
-    const glint = Math.acos(Math.min(1, Math.max(-1, cosGlint))) / RAD;
+    const distance = Math.sqrt(satSat + 1 - 2 * satUp);
+    const degrees = (dot) => Math.acos(Math.min(1, Math.max(-1, dot / distance))) / RAD;
+    const glint = degrees(2 * sunUp * satUp - sunUp - sunSat);
+    const phase = degrees(sunSat - sunUp);
+    const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
+    return { glint: glintPenalty(glint), haze: hazePenalty(zenith, phase, elevation, water) };
+  }
+
+  function glintPenalty(glint) {
     let near = Math.min(1, Math.max(0, (GLINT_ANGLE_DEG[1] - glint) / (GLINT_ANGLE_DEG[1] - GLINT_ANGLE_DEG[0])));
     near = near * near * (3 - 2 * near);
     return GLINT_PENALTY_DEG * near;
   }
 
-  // haze_penalty, for one point at view angle `zenith`; `sat` as above.
-  // `water` is the share of water there, 0 to 1 (the selection's water_share; the
-  // page passes its own land mask, unblurred).
-  function hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
-    const up = [cosLat * cosLon, cosLat * sinLon, sinLat];
-    const sunUp = up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2];
-    const elevation = Math.asin(Math.min(1, Math.max(-1, sunUp))) / RAD;
-    const v = [sat[0] - up[0], sat[1] - up[1], sat[2] - up[2]];
-    const norm = Math.hypot(v[0], v[1], v[2]);
-    const phase = Math.acos(Math.min(1, Math.max(-1, (v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2]) / norm))) / RAD;
+  // The page supplies its own unblurred share of water.
+  function hazePenalty(zenith, phase, elevation, water) {
     const ramp = (e) => Math.min(1, Math.max(0, (phase - e[0]) / (e[1] - e[0])));
     const slant = 1 / Math.cos(Math.min(zenith, 89) * RAD) - 1;
     const high = Math.min(1, Math.max(0, (elevation - HAZE_PHASE_SUN_DEG[0]) / (HAZE_PHASE_SUN_DEG[1] - HAZE_PHASE_SUN_DEG[0])));
@@ -166,7 +164,8 @@
 
   // view_penalty: glint and haze together.
   function viewPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water = 0) {
-    return glintPenalty(cosLat, sinLat, cosLon, sinLon, sun, sat) + hazePenalty(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water);
+    const { glint, haze } = penalties(cosLat, sinLat, cosLon, sinLon, sun, sat, zenith, water);
+    return glint + haze;
   }
 
   // A pixel's footprint on the ground, in km. The imager steps by a fixed
@@ -245,7 +244,7 @@
     EARTH_RADIUS, SEAM_WIDTH_DEG, MAX_VIEW_ZENITH_DEG, LIMB_FADE_DEG, GLINT_PENALTY_DEG, GLINT_ANGLE_DEG,
     SATELLITES, BANDS, MOSAIC_KM, INCLINATION_DEG, footprint, meteosat9Latitude, meteosat9Longitude, positions, viewZenith, viewAngle, sunDirection, satVector,
     HAZE_START, HAZE_DEG_PER_UNIT, HAZE_SUN_FLOOR_DEG, HAZE_PHASE, HAZE_PHASE_SUN_DEG, HAZE_HOT_SPOT_DEG, HAZE_FORWARD_DEG, HAZE_FACING, HAZE_FACING_DEG, HAZE_FACING_SUN_DEG, HAZE_FACING_WATER_DEG,
-    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, penaltyWeight, glintPenalty, hazePenalty, viewPenalty, pixelRank, shares,
+    PENALTY_SUN_ZENITH_DEG, PENALTY_FEATHER_CAP_DEG, PENALTY_SHARED_FEATHER, penaltyWeight, penalties, viewPenalty, pixelRank, shares,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Coverage = api;

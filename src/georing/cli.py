@@ -67,8 +67,10 @@ def backfill_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="also queue Slots that are done, to build them again")
     args = parser.parse_args(argv)
     if not os.environ.get("PREFECT_API_URL"):
-        parser.error("PREFECT_API_URL is not set. Run this where the Prefect server is known, "
-                     "as in the worker container: docker compose exec worker georing-backfill ...")
+        parser.error(
+            "PREFECT_API_URL is not set. Run this where the Prefect server is known, "
+            "as in the worker container: docker compose exec worker georing-backfill ..."
+        )
 
     from georing.flow import backfill
 

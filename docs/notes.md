@@ -196,6 +196,8 @@ With the 85° limb limit, on a grid of 0.25° between 85°S and 85°N:
   `VJ146A4.A2025001.hHHvVV.002.<made>.h5`, 10° × 10° each (h east from
   180°W, v south from 90°N), 51 GB in all, listed without a login at
   `https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/details/allData/5200/VJ146A4/2025/001`.
+- On 2026-12-14 the 2025 listing had every pair of h00–35 and v01–15
+  exactly once. The build checks these coordinates before fetching tiles.
 - Each tile has 28 layers (Black Marble User Guide, collection 2.0, table
   11). The Recipe keeps `AllAngle_Composite_Snow_Free` (float32, fill
   −999.9; below 0.5 set to 0 by NASA) and `Land_Water_Mask` (0 land and
@@ -286,12 +288,12 @@ pyspectral 0.14.3 and pyorbital 1.14.0.
 
 **Recipe**
 
-The Comparison scenes come in two sets. The **tuning set** (2026-11-10, and
-four scenes from 15 to 19 November for a low sun and the limbs) is what
-curves are read off and what changes are looked at. The **holdout set**
-(2026-09-14, the oldest day SLIDER still held for the four satellites of
-then on 2026-11-11, and 2026-11-14 and 2026-10-01; at places no tuning scene
-covers) is only measured: no parameter
+The **tuning set** includes the scenes of 2026-11-10, four from 15 to
+19 November for a low sun, the limbs and glint, and two from 12 December
+for low cloud by night. It is what curves are read off and what changes
+are looked at. The **holdout set** now has two scenes on 2026-11-14,
+at places no tuning scene covers. Earlier figures for lost references
+are kept below. The holdout set is only measured. No parameter
 is fitted to it or adjusted against it by eye. `georing-compare --set
 holdout` runs it alone. The figures are the mean absolute difference from
 CIRA's GeoColor per channel (red, green, blue), in levels of 255, for
@@ -1019,6 +1021,14 @@ the high-cloud layer can ignore.
   but only on a Disk's grid.
 - The Renderings are warped to the Mosaic grid with GDAL (bilinear), in
   2048 px chunks, and not with satpy's resamplers.
+- At zoom 5, a single 2048 px read from the warped view of Himawari's
+  22000 px Rendering left the entire output buffer untouched. Filling it
+  first with 34 and then with 199 returned those values in all four bands,
+  even at 85°E, 5°S. Chunks at the same corner worked at zooms 6 to 8. Reading through
+  GDAL's block cache worked at zoom 5 too, as did raising the warp memory
+  limit to 1024 MB. Reduced joins now use the block cache so each thread
+  can keep the usual memory limit. Checked with GDAL 3.12.2 on the
+  2026-11-17 14:00 Rendering and on a sparse Disk with one white patch.
 - How visible a Seam is, measured: along every Seam on the whole Mosaic at
   1/16, the mean colour difference between the two neighbours' own
   Renderings at the same ground (the Renderings read decimated and
@@ -1328,8 +1338,8 @@ the high-cloud layer can ignore.
 
 ## Prefect
 
-Version 3.9.2 (2026-11-06). Pin the server image, the worker image and the
-client to one version: a client newer than a self-hosted server is unsupported.
+Version 3.9.8 (2026-12-10). Pin the server image, the worker image and the
+client to one version. A client newer than a self-hosted server is unsupported.
 
 **Compose**
 - A single `prefect server start` container runs the API and the background
@@ -1337,10 +1347,22 @@ client to one version: a client newer than a self-hosted server is unsupported.
   fires, queued runs start and priorities between work queues hold. The
   official compose file splits them and adds Redis.
 - Official guide: <https://www.prefect.io/docs/v3/how-to-guides/self-hosted/docker-compose>.
-- Images: `prefecthq/prefect:3.9.2-python3.14`.
+- Server image: `prefecthq/prefect:3.9.8-python3.14`.
+- On 2026-12-14 we reproduced the worker heartbeat errors on a temporary
+  SQLite database. When another connection wrote between the work pool
+  read and the heartbeat write, all five attempts on 3.9.2 failed with
+  `SQLITE_BUSY_SNAPSHOT`. All five succeeded on 3.9.8. Since
+  [3.9.5](https://github.com/PrefectHQ/prefect/pull/23953), Prefect takes
+  the write lock before reading the work pool.
 - The worker needs `PREFECT_API_URL=http://<server>:4200/api`. Leave
   `PREFECT_API_KEY` unset against a self-hosted server, or requests fail
   with 401.
+- On the 32-thread host on 2026-12-14, the test and production workers
+  both chose CPUs 0–15. All four active render processes were confined
+  to those CPUs. With `GEORING_CPU_LIMIT=16` in an isolated Compose run,
+  both GOES renders could use all 32 logical CPUs. The worker's
+  `/sys/fs/cgroup/cpu.max` read `1600000 100000` and `cpu.stat` recorded
+  throttling. The two renders share one quota.
 - `prefect worker start --pool <name> --type process` creates the pool if it
   is missing. `worker.sh` creates it earlier, before `prefect deploy`, and
   the `catch-up` queue with it. `--limit 1` makes the worker take one flow
@@ -1518,6 +1540,14 @@ measured with the four Disks of then unless Meteosat-9 is named:
   whole join of 2026-11-28 09:00 at zoom 7 on 16 threads 70 s against 82 s.
   Of its 1.07 billion pixels 350 moved, by one level; 27 more, all
   transparent, differ only in their colour bytes.
+- Sharing the geometry for glint and haze and separating the join into
+  ranking, reading and blending was checked at zoom 5 on eight cores. Both
+  versions used the block cache described under "Joining satellites" above
+  and the same five Renderings. On 2026-11-17 at 08:00 and 14:00, respectively,
+  40 and 67 of the 67,108,864 pixels differed by one colour level. Alpha was
+  identical. Peak RSS fell from 7914 to 6360 MiB and from 7927 to 6975 MiB.
+  The joins took 57.9 and 59.7 s before, 55.2 and 54.8 s after. These are
+  single runs at reduced resolution.
 - Two renders at once on 16 cores (a Ryzen 9 5950X, all Disks already at
   their sources) built a Slot in 16 min 21 s, against 20 min 18 s for the Slot
   before with one at a time. The four renders took 10 min 35 s together, not

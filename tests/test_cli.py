@@ -39,8 +39,12 @@ def test_georing_slot_runs_the_flow_with_its_options_as_settings(tmp_path, monke
     monkeypatch.setattr(flow, "build_slot", build_slot)
     monkeypatch.setattr(static, "fetch_static", lambda static_dir: seen.update(static=static_dir))
 
-    assert cli.slot_main(["2026-11-10T19:00+01:00", "--out", str(tmp_path / "o"), "--work", str(tmp_path / "w"),
-                          "--force"]) == 0
+    assert (
+        cli.slot_main(
+            ["2026-11-10T19:00+01:00", "--out", str(tmp_path / "o"), "--work", str(tmp_path / "w"), "--force"]
+        )
+        == 0
+    )
 
     assert seen["slot"] == datetime(2026, 11, 10, 18, tzinfo=UTC) and seen["force"] is True
     assert (seen["out"], str(seen["work"])) == (str(tmp_path / "o"), str(tmp_path / "w"))
@@ -66,6 +70,17 @@ def test_georing_backfill_queues_the_range_it_is_given(monkeypatch, capsys):
 
     monkeypatch.setattr(flow, "backfill", backfill)
     assert cli.backfill_main(["2026-11-10T04:00", "2026-11-10T05:00"]) == 0
-    assert asked == {"start": datetime(2026, 11, 10, 4, tzinfo=UTC), "end": datetime(2026, 11, 10, 5, tzinfo=UTC),
-                     "force": False}
+    assert asked == {
+        "start": datetime(2026, 11, 10, 4, tzinfo=UTC),
+        "end": datetime(2026, 11, 10, 5, tzinfo=UTC),
+        "force": False,
+    }
     assert "Queued 2 Slots, 20261110T0400Z to 20261110T0500Z." in capsys.readouterr().out
+
+
+def test_static_help_does_not_download(monkeypatch, capsys):
+    monkeypatch.setattr(static, "fetch_static", lambda path: pytest.fail("unexpected download"))
+    with pytest.raises(SystemExit) as exit:
+        static.main(["--help"])
+    assert exit.value.code == 0
+    assert "Fetch the static files" in capsys.readouterr().out

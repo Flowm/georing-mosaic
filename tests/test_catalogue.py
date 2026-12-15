@@ -62,8 +62,12 @@ def test_every_link_in_the_catalogue_leads_to_a_file(tmp_path):
             todo.append(target)
         for asset in document.get("assets", {}).values():
             assert (path.parent / asset["href"]).exists()
-    assert {"catalog.json", "collection.json", "georing_mosaic_20261106T0300Z.json",
-            "georing_mosaic_20261110T1800Z.json"} <= {p.name for p in seen}
+    assert {
+        "catalog.json",
+        "collection.json",
+        "georing_mosaic_20261106T0300Z.json",
+        "georing_mosaic_20261110T1800Z.json",
+    } <= {p.name for p in seen}
 
 
 def test_the_collection_lists_every_item_and_latest_names_the_newest_slot(tmp_path):
@@ -80,9 +84,11 @@ def test_the_collection_lists_every_item_and_latest_names_the_newest_slot(tmp_pa
         "./2026/11/10/georing_mosaic_20261110T1900Z.json",
     ]
     assert read(out / "mosaic/collection.json")["extent"]["temporal"]["interval"] == [
-        ["2026-11-07T06:00:00Z", "2026-11-10T19:00:00Z"]]
+        ["2026-11-07T06:00:00Z", "2026-11-10T19:00:00Z"]
+    ]
     assert links(read(out / "mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json"), "parent") == [
-        "../../../collection.json"]
+        "../../../collection.json"
+    ]
     latest = read(out / "latest.json")
     assert latest["slot"] == "2026-11-10T19:00:00Z"
     assert latest["mosaic"] == "mosaic/2026/11/10/georing_mosaic_20261110T1900Z.tif"
@@ -110,7 +116,8 @@ def test_a_rebuild_puts_its_image_under_a_name_of_its_own(tmp_path):
     assert catalogue.mosaic(SLOT)["assets"]["image"]["href"] == f"./{rebuilt}"
     assert read(out / "latest.json")["mosaic"] == f"mosaic/2026/11/10/{rebuilt}"
     assert [k for k in catalogue.items() if "20261110T1800Z" in k] == [
-        "mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json"]
+        "mosaic/2026/11/10/georing_mosaic_20261110T1800Z.json"
+    ]
 
 
 class Failing(Directory):
@@ -160,7 +167,8 @@ def test_the_collection_follows_what_is_removed_from_the_store(tmp_path):
 
     assert links(read(out / "mosaic/collection.json"), "item") == ["./2026/11/10/georing_mosaic_20261110T1800Z.json"]
     assert read(out / "mosaic/collection.json")["extent"]["temporal"]["interval"] == [
-        ["2026-11-10T18:00:00Z", "2026-11-10T18:00:00Z"]]
+        ["2026-11-10T18:00:00Z", "2026-11-10T18:00:00Z"]
+    ]
 
 
 def test_every_item_link_carries_its_items_datetime(tmp_path):
