@@ -74,7 +74,9 @@ def on_grid(image, area, chunks, cache_dir: Path, land_mask: str | None = None):
             current = (
                 ds.shape == area.shape
                 and ds.transform.almost_equals(transform)
-                and ds.crs == area.crs
+                # GOES uses sweep=x. After the GeoTIFF round trip the CRS
+                # can compare unequal even to the grid we just wrote.
+                and ds.tags().get("grid_crs") == area.crs.to_wkt()
                 and ds.tags().get("made_from") == made_from
             )
     if not current:
@@ -181,7 +183,7 @@ def _warp(source: str, path: Path, area, transform, made_from: str, land_mask: s
                     _land_from_mask(strip, mask, strip_transform, area.crs, to_lonlat)
             into = height - row - rows if flip_y else row
             dst.write(strip[:, :: -1 if flip_y else 1, :: -1 if flip_x else 1], window=Window(0, into, width, rows))
-        dst.update_tags(made_from=made_from)
+        dst.update_tags(made_from=made_from, grid_crs=area.crs.to_wkt())
     if mask is not None:
         mask.close()
     part.rename(path)

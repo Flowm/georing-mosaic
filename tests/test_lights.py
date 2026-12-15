@@ -306,3 +306,39 @@ def test_a_bad_listing_cannot_become_the_permanent_city_lights(tmp_path, monkeyp
     with pytest.raises(ValueError, match="540 distinct tiles"):
         lights.build_city_lights(str(dest), dict.fromkeys(lights.LOGIN, "test"))
     assert not dest.exists()
+
+
+def test_lights_reuse_a_goes_grid_but_notice_a_changed_sweep(tmp_path, monkeypatch):
+    path = tmp_path / "source.tif"
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=36,
+        height=18,
+        count=2,
+        dtype="uint16",
+        crs="EPSG:4326",
+        transform=rasterio.transform.from_bounds(-180, -90, 180, 90, 36, 18),
+    ) as dst:
+        dst.write(np.ones((2, 18, 36), dtype=np.uint16))
+    lights = xr.DataArray(attrs={"filename": str(path)})
+    warp = layer._warp
+    warps = []
+
+    def record(*args):
+        warps.append(1)
+        return warp(*args)
+
+    monkeypatch.setattr(layer, "_warp", record)
+
+    def grid(sweep):
+        proj = {"proj": "geos", "lon_0": -75, "h": 35786023, "ellps": "GRS80", "units": "m", "sweep": sweep}
+        area = AreaDefinition("disk", "", "", proj, 20, 20, (-5.5e6, -5.5e6, 5.5e6, 5.5e6))
+        return layer.on_grid(lights, area, ((10, 10), (10, 10)), tmp_path).values
+
+    first = grid("x")
+    np.testing.assert_array_equal(grid("x"), first)
+    assert len(warps) == 1
+    grid("y")
+    assert len(warps) == 2

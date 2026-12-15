@@ -900,6 +900,13 @@ the high-cloud layer can ignore.
   with `rasterio.warp.reproject`, upright, skips a strip whose sampled points
   all miss the Earth, and flips each strip into place: 21 s for Meteosat's
   0.5 km grid, once per grid.
+- On both GOES grids the projection read back from the GeoTIFF compared
+  unequal to the one just written. Each render warped the lights again.
+  The cache now records the original projection as WKT and checks it with
+  the grid shape, transform and source timestamps. Older grids rebuild once.
+  On GOES-East (2026-11-10 18:00, eight cores), setting up the lights took
+  26.8 s with a warp and 7 ms with the cached grid, before reading its
+  pixels. Both bands matched the old warp at every pixel.
 
 **Readers**
 - `abi_l1b` for GOES.
