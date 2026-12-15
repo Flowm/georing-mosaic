@@ -586,3 +586,31 @@ def test_reduced_join_reads_a_full_size_rendering(tmp_path):
     join_renderings({"himawari": str(path)}, joined, "2026-11-17T14:00:00+00:00", threads=2, zoom=5)
     with rasterio.open(joined) as src:
         assert pixel(src, 85, -5) == [255] * 4
+
+
+def test_grid_reach_keeps_the_last_pixel_at_the_view_angle_limit():
+    from georing import mosaic as m
+
+    # On the equator the longitude at the cutoff is the
+    # view angle less the angle at the satellite (sine rule).
+    limit = np.radians(m.MAX_VIEW_ZENITH_DEG)
+    cutoff = np.degrees(limit - np.arcsin(m.EARTH_RADIUS / (m.EARTH_RADIUS + HEIGHT) * np.sin(limit)))
+    lat = np.arange(-8, 9, dtype=float)
+    orbit = (0.0, HEIGHT, 0.0)
+    for offset in (-0.0001, 0.0, 0.0001):
+        lon = cutoff + offset + np.arange(17)
+        visible = view_zenith(lat, lon, *orbit).min() <= m.MAX_VIEW_ZENITH_DEG
+        assert visible == (offset <= 0)
+        assert m._grid_reaches(lat, lon, orbit) == visible
+
+
+def test_grid_reach_matches_full_grid_including_the_date_line():
+    from georing import mosaic as m
+
+    rng = np.random.default_rng(42)
+    for lon, height, lat in [(-137, 35786023, 0), (140.7, 35785863, 0), (45.5, 35785831, 0)]:
+        for _ in range(100):
+            y = np.linspace(*rng.uniform(-85, 85, 2), 19)
+            x = np.linspace(*rng.uniform(-180, 180, 2), 29)
+            orbit = lon, height, lat
+            assert m._grid_reaches(y, x, orbit) == (m.view_zenith(y, x, *orbit).min() <= m.MAX_VIEW_ZENITH_DEG)

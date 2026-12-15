@@ -247,13 +247,12 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
 - **Steps:** per satellite a download step that polls once a minute until its
   files exist or the deadline passes, then a render step; then the Mosaic's
   join, encode and publish steps; then one index step. Each step that computes
-  runs in a child process of its own (`georing.step`). A step that has not
-  finished after 30 minutes (the slowest, the join, takes four to six and
-  a half) is killed, with whatever
-  it started, and counts as failed; a download after five minutes (most take
-  under 80 s; the Data Store's ran into the limit six times from 2026-12-10
-  to 12-13 and were asked again), so that a source in trouble holds a Slot's downloads
-  no more than five minutes past its deadline. In the EUMETSAT outage of 2026-11-17/18
+  runs in a child process of its own (`georing.step`). After 30 minutes the
+  flow kills an unfinished compute step and its children and marks it failed.
+  A download gets five minutes, so a source in trouble holds a Slot's downloads
+  no more than five minutes past its deadline. Most take under 80 s.
+  From 2026-12-10 to 12-13 the Data Store's downloads hit the limit six
+  times and were tried again. In the EUMETSAT outage of 2026-11-17/18
   Slots ran 40 to 48 minutes. A step inherits none of the EUMETSAT and
   bucket credentials and has only those it is handed: the two Meteosat
   downloads and the look-back for late Disks get the EUMETSAT key.

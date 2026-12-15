@@ -1028,6 +1028,11 @@ the high-cloud layer can ignore.
   but only on a Disk's grid.
 - The Renderings are warped to the Mosaic grid with GDAL (bilinear), in
   2048 px chunks, and not with satpy's resamplers.
+- The join first checks the pixel nearest the satellite's nominal position
+  on the equator. If even that pixel lies beyond 85° of view, the whole
+  chunk can be skipped for that satellite. The actual position can only
+  raise the angle the join uses. For the chunks left, the join works out
+  view angles 64 rows at a time to keep the temporary arrays small.
 - At zoom 5, a single 2048 px read from the warped view of Himawari's
   22000 px Rendering left the entire output buffer untouched. Filling it
   first with 34 and then with 199 returned those values in all four bands,
@@ -1495,8 +1500,8 @@ build, with satpy's `geo_color`, a Seam of 0.5° and four published Renderings:
 a render's time includes writing its Rendering, 21 to 39 s, and its output is
 that Rendering.
 
-What holds now, with the Recipe, the 5° Seam and only the Mosaic published,
-measured with the four Disks of then unless Meteosat-9 is named:
+Later measurements use the Recipe and the 5° Seam and publish only the
+Mosaic. The five-Disk builds include Meteosat-9.
 
 - A Slot takes about 17 minutes on 8 cores. The 23:00 Slot of 2026-11-11,
   built from a shell on 2026-11-13, took 16 min 45 s: the four renders 145 to
@@ -1511,11 +1516,36 @@ measured with the four Disks of then unless Meteosat-9 is named:
   527 s, MTG-I1 209, 330 and 395 s, Meteosat-9 7, 20 and 48 s; the join 253,
   362 and 377 s; the encode 40 to 46 s. Renders run beside the downloads,
   so they take longer than alone.
-- A Slot is 2.9 to 3.3 GB of download and a Mosaic of 280 to 420 MB: 405 to
+- On 2026-12-15 the five saved Renderings of 2026-11-17 08:00 UTC joined
+  at zoom 8 in 116 s against 349 s before, one run each on 16 threads
+  of a Ryzen 9 7950X3D, the old join first. The join computed 1,344 full
+  view-angle grids instead of 5,120. Both runs made 995 warped reads.
+  The new join also blends in place instead of copying out the visible
+  pixels. Peak RSS rose from 9.4 to 10.2 GiB. All four channels matched
+  at all 4,294,967,296 pixels. Timed separately on 192 chunks across the
+  world, alternating which version ran first in six batches, the view
+  angles and visibility check took 1.49 s against 41.59 s.
+- The local rebuilds of 2026-11-17 08:00 UTC below used two concurrent
+  eight-thread renders. The default is one. The timings include changes
+  in host load and Disk arrival order. Compare individual steps on the
+  same saved inputs to isolate the effect of a change.
+- A fresh build of that Slot with the faster join took **15 min 28 s**
+  in the flow, 15 min 33 s including starting and stopping the temporary
+  Prefect server. `georing-slot` ran on CPUs 0–15 of the same host, two
+  renders at once with eight threads each, without `pbzip2`, writing to
+  local disk. All five city-lights grids were reused. Downloading 3.39 GB
+  took 112 s and overlapped rendering. The renders took about 167 s for
+  GOES-West, 537 s for Himawari, 321 s for GOES-East, 20 s for Meteosat-9
+  and 240 s for MTG-I1. The last finished 772 s into the flow. The join
+  took 114 s and the encode 41 s. The step processes together peaked at
+  24.25 GiB of RSS, sampled once a second. Prefect failed to record task
+  events, so the step times come from those samples and the flow log.
+  The 272 MB WebP Mosaic matched the one built on 2026-12-14 byte for byte.
+- A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole
   day has not been added up. Nothing prunes a directory.
-- Encoding a Mosaic in WebP takes 64 s. Until 2026-11-13 it took 2.8 minutes:
+- Encoding a Mosaic in WebP took 64 s on eight cores. Until 2026-11-13 it took 2.8 minutes:
   `rasterio.Env(GDAL_CACHEMAX=2048)` sets GDAL's block cache to 2048 bytes,
   not megabytes, where the environment variable `GDAL_CACHEMAX=2048` means
   2 GB. The steps now rely on the variable alone. The Mosaic is the same file
