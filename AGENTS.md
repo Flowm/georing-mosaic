@@ -36,9 +36,10 @@ Optimized GeoTIFFs and a static STAC catalogue.
 - `out/` and `work/` are local and untracked. Keep `work/comparison/`: it holds
   the Comparison scenes' Disks and their references, and the source of the
   references keeps only some weeks.
-- A render takes three to seven minutes on eight cores and peaks at 22 GB. Run one build
-  at a time, and leave `src/` alone while one runs: every step starts a fresh
-  process and imports the code as it is then.
+- A render takes three to seven minutes on eight cores. MTG-I1 peaked at
+  about 17 GiB in local runs. Run one build at a time, and leave `src/` alone
+  while one runs. Every step starts a fresh process and imports the code
+  as it is then.
 - Judge a change to the Recipe (`src/georing/satpy`, `src/georing/recipe.py`)
   with `georing-compare`, by its figures and by looking at the image pairs.
 - The tests fake the heavy steps. A change to a step is proven by building a

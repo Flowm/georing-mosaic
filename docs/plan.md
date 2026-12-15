@@ -324,10 +324,16 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   scenes. This lets the day layer and twilight share angles. Keep
   satpy's 2×2 sharpening groups together.
 - **Renders run one at a time by default,** in the order their Disks arrive.
-  A render uses eight threads by default (`GEORING_CORES`). Meteosat's
-  render peaks at 20 to 22 GB. On a larger machine,
+  A render uses eight threads by default (`GEORING_CORES`). On a larger machine,
   `GEORING_PARALLEL_RENDERS` lets the worker run several at once. The join
   and encode use the combined thread count.
+- **MTG-I1 render memory.** Keep FCI's red band in its original rows
+  and split it across columns. After upsampling, match the other bands
+  to red's chunks so dask can reuse the sun and satellite angles. This
+  keeps satpy's sharpening pairs intact and brought peak RSS down to
+  about 17 GiB on eight threads (notes, "FCI"). Cropped Comparison
+  scenes keep the reader's chunks. Check full Disks with
+  `tests/render_pixels.py` when changing the Recipe or upgrading satpy.
 - **Docker limits CPU time for the whole worker** with `GEORING_CPU_LIMIT`
   (default 16 CPUs). Linux schedules the threads across the available CPUs.
   Previously, two workers on one host both chose the first 16 logical CPUs
@@ -489,9 +495,6 @@ reading".
   deadline can come down from 35.
 - **Cross-origin range requests on R2.** Whether a public R2 bucket needs extra
   CORS settings for them is unknown.
-- **Meteosat render memory.** It peaks at 20 to 22 GB where the other three peak
-  at 11 to 12 GB, and the cause is not found. With four dask workers it is
-  14 GB but takes more than twice as long.
 - **The owner's judgement of the Recipe.** The side-by-side images are in
   `work/comparison/georing/` after `georing-compare`, those of the Recipe
   before it was tuned in `work/comparison/baseline-4beb0f0/`. The holdout set

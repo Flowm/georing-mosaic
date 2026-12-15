@@ -967,6 +967,30 @@ the high-cloud layer can ignore.
   figure exists for `geo_color`.
 
 **FCI**
+- On MTG-I1 the first segment of the red band at 500 m had 557 rows.
+  At 1 km the blue band had 278, or 556 after native resampling. Matching
+  the two split off a single row and made satpy compute the angles twice.
+  Giving all bands the same row boundaries before resampling, as on GOES,
+  changed 115 million green samples on the 18:00 Disk of 2026-11-10.
+  satpy sharpens green and blue with 2×2 averages of red, starting the
+  pairs afresh at each chunk, even after an odd number of rows.
+- The render now splits red into chunks 5,120 columns wide, the width
+  of ten GeoTIFF tiles. satpy builds the clouds in the infrared bands'
+  original chunks. The render then splits the 1 km bands into chunks
+  2,560 columns wide. After upsampling, it matches all the bands to
+  red's row boundaries so they share the angles.
+  Cropped Comparison scenes keep their previous chunks. On the 18:00
+  Disk, every layer entering native resampling was 22,272 or 11,136
+  columns wide. The Recipe uses the high-resolution infrared bands,
+  so there was no 2 km layer to split.
+- On eight cores with the city lights already warped, rendering MTG-I1
+  for 2026-11-10 11:00 and 18:00 UTC took 161 and 159 s against 213 and
+  212 s before. Peak RSS fell from 22.4 and 21.9 GiB to 16.8 GiB on both
+  Disks. The temporary GeoTIFFs grew by 11 and 8 MB. All four channels
+  matched at all 992,083,968 pixels across the two Renderings. Each ran
+  once per version on 2026-12-15, the new code first at 11:00 and the old
+  code first at 18:00. Splitting all bands before making the clouds took
+  174 s and 15.5 GiB at 18:00.
 - satpy keeps FCI's rows in the order they are stored, south first, and
   writes a GeoTIFF with a positive pixel height. The georeferencing is right,
   and GDAL warps it onto the Mosaic's grid either way; only a reader that
@@ -1525,8 +1549,9 @@ Mosaic. The five-Disk builds include Meteosat-9.
 - A Slot takes about 17 minutes on 8 cores. The 23:00 Slot of 2026-11-11,
   built from a shell on 2026-11-13, took 16 min 45 s: the four renders 145 to
   238 s each, the join 171 s and the encode 64 s.
-- A render peaks at 10 to 12 GB, Meteosat's at 20 to 22 GB; the join at 5 GB.
-  These were measured before the measuring of each step was removed.
+- Before the flow stopped measuring each step, a render peaked at 10 to
+  12 GB, MTG-I1's at 20 to 22 GB and the join at 5 GB. With four dask
+  workers MTG-I1 used 14 GB but took more than twice as long.
 - In the compose stack, with five Disks and best-view selection's
   penalties, the 48 Slots of 2026-12-12 00:00 to 12-13 23:00 took 19.1 to
   29.4 minutes, median 19.9; the longest, 12-12 09:00, waited for MTG-I1 until the
@@ -1574,6 +1599,20 @@ Mosaic. The five-Disk builds include Meteosat-9.
   processes together peaked at 33.59 GiB of RSS against 24.25 GiB,
   sampled once a second. The command used 11,502 CPU seconds against
   9,980 even though the flow finished 62 s sooner.
+- With MTG-I1 sharing angles across bands (see "FCI"), the 2026-11-17
+  08:00 UTC Slot took **13 min 16 s** in the flow and 13 min 22 s from
+  the command line, 70 s less than the preceding run. Both ran locally
+  on 2026-12-15 with the same 16 CPUs, two eight-thread renders at a
+  time and all five city-lights grids reused. The 3.39 GB of downloads
+  took 158 s. Both GOES Disks again arrived first, so the longer MTG-I1
+  download finished while both renders were busy.
+  MTG-I1 started 306 s into the flow against 304 s before. It overlapped
+  Himawari for 313 s, took 335 s against 406 s and peaked at 17.42 GiB
+  against 21.72 GiB. It finished last, 641 s into the flow. The join took
+  115 s and the encode 39 s. The step processes together peaked at
+  28.93 GiB of RSS against 33.59 GiB, sampled once a second. The command
+  used 10,396 CPU seconds against 11,502. The 272 MB WebP Mosaic matched
+  the previous build byte for byte.
 - A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole

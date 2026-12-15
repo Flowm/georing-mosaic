@@ -241,3 +241,44 @@ def test_bad_himawari_segment_fails_before_rendering(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         render.render_disk("himawari", str(tmp_path), "", "", 2)
     assert not list(scratch.iterdir())
+
+
+def test_fci_columns_preserve_satpys_sharpening_pairs_after_odd_segments():
+    segments = (5, 6, 5)
+    width = render.FCI_COLUMNS + 4
+    pixels = np.random.default_rng(42).uniform(1, 100, (sum(segments), width)).astype(np.float32)
+    red = xr.DataArray(da.from_array(pixels, chunks=(segments, -1)), dims=("y", "x"), attrs={"resolution": 500})
+    expected = sharpened_rgb(red)
+
+    render._split_fci_columns(red, render.FCI_COLUMNS)
+
+    assert red.chunksizes["y"] == segments
+    assert red.chunksizes["x"] == (render.FCI_COLUMNS, 4)
+    np.testing.assert_array_equal(sharpened_rgb(red), expected)
+
+
+def test_fci_bands_match_red_before_satpy_computes_the_remaining_angles():
+    from types import SimpleNamespace
+
+    width = render.FCI_COLUMNS + 4
+    area = SimpleNamespace(width=width)
+    red = xr.DataArray(da.zeros((10, width), chunks=((5, 5), -1)), dims=("y", "x"))
+    clouds = xr.DataArray(da.zeros((3, 5, width // 2), chunks=(1, (2, 3), -1)), dims=("bands", "y", "x"))
+
+    class Scene(dict):
+        def finest_area(self):
+            return area
+
+        def resample(self, destination, resampler, generate):
+            assert destination is area and resampler == "native" and not generate
+            assert red.chunksizes["x"] == (render.FCI_COLUMNS, 4)
+            assert clouds.chunksizes["x"] == (render.FCI_COLUMNS // 2, 2)
+            upsampled = da.zeros((3, 10, width), chunks=(1, (4, 6), red.chunksizes["x"]))
+            return Scene(vis_06=red, clouds=xr.DataArray(upsampled, dims=clouds.dims))
+
+        def generate_possible_composites(self, unload):
+            assert unload
+            assert self["clouds"].chunks == ((1, 1, 1), *self["vis_06"].chunks)
+            self.generated = True
+
+    assert render._resample_fci(Scene(vis_06=red, clouds=clouds)).generated

@@ -11,6 +11,9 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# Ten 512-pixel GeoTIFF tiles across at 500 m. An even width keeps the
+# 2x2 groups that satpy uses when sharpening the other colours with red.
+FCI_COLUMNS = 5120
 RECIPE = "georing"  # the satpy composite under src/georing/satpy
 # The land mask the Recipe reads (visir.yaml); the city lights take Antarctica from it.
 LAND_MASK = "gshhs_land_water_mask_3km_i.tif"
@@ -76,9 +79,12 @@ def _unpack_himawari(segments: list[Path], directory: Path, threads: int) -> Non
 
 
 def _render(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> dict:
-    scn = load_recipe(position, disk_dir, grid_dir)
+    scn = load_recipe(position, disk_dir, grid_dir, full_disk=True)
     position_tags = satellite_position_tags(scn)
-    native = scn.resample(scn.finest_area(), resampler="native")
+    if position == "meteosat-0":
+        native = _resample_fci(scn)
+    else:
+        native = scn.resample(scn.finest_area(), resampler="native")
     position_tags = position_tags or satellite_position_tags(native)
     Path(dest).parent.mkdir(parents=True, exist_ok=True)
     native.save_dataset(
@@ -154,17 +160,25 @@ def open_disk(position: str, disk_dir: str):
     return Scene(filenames=files, reader=by_position(position).reader)
 
 
-def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIPE):
+def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIPE, *, full_disk: bool = False):
     """Open the Disk in ``disk_dir`` and make ``recipe`` up to the last resample.
 
     Returns a satpy Scene whose day layer is still at each band's own
     resolution and whose night layer is finished. Resampling it to its finest
-    grid with the ``native`` resampler makes the Recipe itself.
+    grid with the ``native`` resampler makes the Recipe itself. For a full
+    MTG-I1 Disk, use ``_resample_fci`` to finish it. GOES bands are aligned
+    before cropping too. Only full Disks use the MTG-I1 column split.
     """
     from georing.lights import layer as lights
 
     scn = open_disk(position, disk_dir)
-    if position in ("goes-east", "goes-west"):
+    if full_disk and position == "meteosat-0":
+        scn.load([recipe], generate=False)
+        # satpy restarts row pairs at each FCI segment, even after an
+        # odd row. Split only across columns before calculating angles.
+        _split_fci_columns(scn["vis_06"], FCI_COLUMNS)
+        scn.generate_possible_composites(unload=True)
+    elif position in ("goes-east", "goes-west"):
         scn.load([recipe], generate=False)
         _align_abi_bands(scn)
         scn.generate_possible_composites(unload=True)
@@ -194,6 +208,30 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
             scn[ds_id] = static_on_grid(scn[ds_id], coarsest.attrs["area"], coarsest)
     scn.generate_possible_composites(unload=True)
     return scn
+
+
+def _split_fci_columns(band, width: int) -> None:
+    band.data = band.data.rechunk({band.get_axis_num("x"): width})
+
+
+def _resample_fci(scn):
+    """Reuse the red band's angles for the other bands and twilight.
+
+    The 1 km bands can differ by one fine row at segment boundaries.
+    Match their chunks to red after native upsampling, when both grids
+    have the same number of rows.
+    """
+    area = scn.finest_area()
+    # Keep the original chunks while satpy builds the infrared clouds.
+    for band in scn.values():
+        width = FCI_COLUMNS // 2 if band.sizes["x"] * 2 == area.width else FCI_COLUMNS
+        _split_fci_columns(band, width)
+    native = scn.resample(area, resampler="native", generate=False)
+    rows = native["vis_06"].chunksizes["y"]
+    for band in native.values():
+        band.data = band.data.rechunk({band.get_axis_num("y"): rows})
+    native.generate_possible_composites(unload=True)
+    return native
 
 
 def _align_abi_bands(scn) -> None:
