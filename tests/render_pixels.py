@@ -49,6 +49,7 @@ def compare(original, current):
         ("goes-east", "20261110T1800Z"),
         ("goes-west", "20261110T1800Z"),
         ("meteosat-0", "20261110T1800Z"),
+        ("himawari", "20261110T0600Z"),
     ],
 )
 def test_full_disk_pixels(position, stamp):

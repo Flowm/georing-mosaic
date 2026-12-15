@@ -282,3 +282,34 @@ def test_fci_bands_match_red_before_satpy_computes_the_remaining_angles():
             self.generated = True
 
     assert render._resample_fci(Scene(vis_06=red, clouds=clouds)).generated
+
+
+def test_only_full_himawari_disks_load_in_small_aligned_chunks(monkeypatch):
+    import dask
+    from satpy.utils import normalize_low_res_chunks
+
+    class Scene(dict):
+        def load(self, recipes):
+            self.chunks = []
+            for factor in (1, 2, 4):
+                shape = (2200 // factor, 22000 // factor)
+                chunk = normalize_low_res_chunks(("auto", "auto"), shape, (1100, 1100), (factor, factor), np.float32)
+                self.chunks.append(tuple(n * factor for n in chunk))
+
+        def generate_possible_composites(self, unload):
+            assert unload
+
+    band = xr.DataArray(attrs={"area": DISK})
+    monkeypatch.setattr(render, "open_disk", lambda *args: Scene(B03=band))
+    with dask.config.set({"array.chunk-size": "32MiB"}):
+        full = render.load_recipe("himawari", "", "", full_disk=True)
+        assert full.chunks == [(1100, 1100)] * 3
+        assert dask.config.get("array.chunk-size") == "32MiB"
+        normal = render.load_recipe("himawari", "", "")
+        assert normal.chunks == [(2200, 3300)] * 3
+
+    # Cross the first new boundary in both directions.
+    pixels = np.random.default_rng(42).uniform(1, 100, (1104, 1104)).astype(np.float32)
+    red = xr.DataArray(da.from_array(pixels, chunks=normal.chunks[0]), dims=("y", "x"), attrs={"resolution": 500})
+    rows, cols = full.chunks[0]
+    np.testing.assert_array_equal(sharpened_rgb(red.chunk(y=rows, x=cols)), sharpened_rgb(red))

@@ -334,6 +334,12 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   about 17 GiB on eight threads (notes, "FCI"). Cropped Comparison
   scenes keep the reader's chunks. Check full Disks with
   `tests/render_pixels.py` when changing the Recipe or upgrading satpy.
+- **Himawari render memory.** Set dask's chunk target to 16 MiB while
+  satpy loads a full AHI Disk. The visible bands and twilight use
+  different satellite positions. Smaller chunks let satpy compute both
+  sets of angles with a peak RSS of about 9 GiB on eight threads. Cropped
+  Comparison scenes keep the usual 32 MiB target. The full Disk test
+  checks both layouts on the same Himawari Disk.
 - **Docker limits CPU time for the whole worker** with `GEORING_CPU_LIMIT`
   (default 16 CPUs). Linux schedules the threads across the available CPUs.
   Previously, two workers on one host both chose the first 16 logical CPUs

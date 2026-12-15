@@ -959,12 +959,32 @@ the high-cloud layer can ignore.
   clouds', the lights cost 2.3 GB more on GOES-East (14.5) and 0.7 more on
   Meteosat (21.7), the same picture again. Warping the lights onto a grid takes 20 to 30 s,
   once per satellite.
-- Settings: dask `array.chunk-size` of `32MiB`, `DASK_NUM_WORKERS` as many as the step's cores,
-  `OMP_NUM_THREADS=1`, and a raised `GDAL_CACHEMAX`.
+- The default dask `array.chunk-size` is `32MiB`. Only loading a full
+  Himawari Disk uses `16MiB` (see "AHI"). `DASK_NUM_WORKERS` is set to the
+  step's core count, `OMP_NUM_THREADS=1`, and `GDAL_CACHEMAX` is raised.
 - Maintainers report about 6 GB and under 140 s for a full-disk ABI
   `true_color`, and 260 to 290 s for AHI with four workers
   ([issue #1902](https://github.com/pytroll/satpy/issues/1902)). No published
   figure exists for `geo_color`.
+
+**AHI**
+- Himawari's visible bands already share their view angles. On the
+  2026-11-10 06:00 UTC Disk they used the measured satellite position
+  (140.7716°E, 0.0200°S). The day layer loses that position, so twilight
+  uses the grid's nominal position (140.7°E on the equator). The render
+  keeps both calculations.
+- With a 16 MiB target the AHI reader gives 1,100 × 1,100 pixels per
+  chunk at 500 m, down from 2,200 × 3,300. The 1 km and 2 km bands get
+  550 × 550 and 275 × 275 pixels. The chunks align after upsampling and
+  keep satpy's 2×2 sharpening groups together.
+- On eight cores with the city lights already warped, the 2026-11-10
+  02:00 and 06:00 UTC Disks took 165 and 163 s against 197 and 195 s.
+  Peak RSS fell from 13.9 and 14.4 GiB to 9.1 and 9.2 GiB. Each version
+  ran once per Disk on 2026-12-15, the new code first at 02:00 and the
+  old code first at 06:00. The temporary GeoTIFFs grew by about 16 MB
+  each. All four channels matched at all 968 million pixels across the
+  two Renderings. Keeping whole segment rows and splitting only the
+  columns took 182 s and 10.5 GiB at 06:00.
 
 **FCI**
 - On MTG-I1 the first segment of the red band at 500 m had 557 rows.
@@ -1613,6 +1633,18 @@ Mosaic. The five-Disk builds include Meteosat-9.
   28.93 GiB of RSS against 33.59 GiB, sampled once a second. The command
   used 10,396 CPU seconds against 11,502. The 272 MB WebP Mosaic matched
   the previous build byte for byte.
+- With the smaller Himawari chunks (see "AHI"), the same five-Disk Slot
+  took **28 min 03 s** in the flow and 28 min 18 s from the command line.
+  The 272 MB Mosaic matched the previous build byte for byte. Both runs
+  used CPUs 0–15, two eight-thread renders at once and all five cached
+  city-lights grids. During rendering the host averaged 25.1 busy logical
+  CPUs against 14.4 before, measured across the machine from `/proc/stat`.
+  The test suite also ran during part of the GOES renders. The runs
+  cannot isolate the effect on Slot time.
+  GOES-West and GOES-East took 448 and 461 s, Himawari 984 s,
+  Meteosat-9 54 s and MTG-I1 626 s. The join took 187 s and the encode
+  41 s. Sampled once a second, Himawari peaked at 8.91 GiB of RSS
+  against 13.44 GiB and the steps together at 23.27 GiB against 28.93 GiB.
 - A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole

@@ -167,7 +167,8 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
     resolution and whose night layer is finished. Resampling it to its finest
     grid with the ``native`` resampler makes the Recipe itself. For a full
     MTG-I1 Disk, use ``_resample_fci`` to finish it. GOES bands are aligned
-    before cropping too. Only full Disks use the MTG-I1 column split.
+    before cropping too. Only full Disks use the MTG-I1 column split
+    and the smaller Himawari chunks.
     """
     from georing.lights import layer as lights
 
@@ -178,6 +179,14 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
         # odd row. Split only across columns before calculating angles.
         _split_fci_columns(scn["vis_06"], FCI_COLUMNS)
         scn.generate_possible_composites(unload=True)
+    elif full_disk and position == "himawari":
+        import dask
+
+        # The AHI reader aligns all resolutions to the same chunks. At
+        # 16 MiB it uses 1,100 by 1,100 fine pixels, keeping the arrays
+        # for the two sets of view angles small.
+        with dask.config.set({"array.chunk-size": "16MiB"}):
+            scn.load([recipe])
     elif position in ("goes-east", "goes-west"):
         scn.load([recipe], generate=False)
         _align_abi_bands(scn)
