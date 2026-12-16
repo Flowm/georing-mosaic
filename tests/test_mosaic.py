@@ -586,3 +586,58 @@ def test_reduced_join_reads_a_full_size_rendering(tmp_path):
     join_renderings({"himawari": str(path)}, joined, "2026-11-17T14:00:00+00:00", threads=2, zoom=5)
     with rasterio.open(joined) as src:
         assert pixel(src, 85, -5) == [255] * 4
+
+
+def test_grid_reach_keeps_the_last_pixel_at_the_view_angle_limit():
+    from georing import mosaic as m
+
+    # On the equator the longitude at the cutoff is the
+    # view angle less the angle at the satellite (sine rule).
+    limit = np.radians(m.MAX_VIEW_ZENITH_DEG)
+    cutoff = np.degrees(limit - np.arcsin(m.EARTH_RADIUS / (m.EARTH_RADIUS + HEIGHT) * np.sin(limit)))
+    lat = np.arange(-8, 9, dtype=float)
+    orbit = (0.0, HEIGHT, 0.0)
+    for offset in (-0.0001, 0.0, 0.0001):
+        lon = cutoff + offset + np.arange(17)
+        visible = view_zenith(lat, lon, *orbit).min() <= m.MAX_VIEW_ZENITH_DEG
+        assert visible == (offset <= 0)
+        assert m._grid_reaches(lat, lon, orbit) == visible
+
+
+def test_grid_reach_matches_full_grid_including_the_date_line():
+    from georing import mosaic as m
+
+    rng = np.random.default_rng(42)
+    for lon, height, lat in [(-137, 35786023, 0), (140.7, 35785863, 0), (45.5, 35785831, 0)]:
+        for _ in range(100):
+            y = np.linspace(*rng.uniform(-85, 85, 2), 19)
+            x = np.linspace(*rng.uniform(-180, 180, 2), 29)
+            orbit = lon, height, lat
+            assert m._grid_reaches(y, x, orbit) == (m.view_zenith(y, x, *orbit).min() <= m.MAX_VIEW_ZENITH_DEG)
+
+
+@pytest.mark.parametrize("with_water", [False, True])
+def test_seam_strips_match_the_whole_chunk_across_twilight(monkeypatch, with_water):
+    from georing import mosaic
+
+    lat = np.linspace(20, -20, 17)
+    lon = np.linspace(-110, -102, 9)
+    orbits = {"goes-east": [(EAST, HEIGHT, 0.0)], "goes-west": [(WEST, HEIGHT, 0.0)]}
+    # Sun above the north pole gives strips of day, twilight and night.
+    sun = np.array([0.0, 0.0, 1.0])
+    monkeypatch.setattr(mosaic, "WATER_GRID_DEG", 18.0)
+    water = np.linspace(0, 1, 200, dtype=np.float32).reshape(10, 20) if with_water else None
+
+    def joined(rows):
+        monkeypatch.setattr(mosaic, "SEAM_ROWS", rows)
+        views, day = mosaic._candidates(lat, lon, orbits, sun, water)
+        assert len(views) == 2 and np.any((day > 0) & (day < 1))
+        layers = [(v, layer(colour, v.zenith)[1]) for v, colour in zip(views, [100, 200], strict=True)]
+        layers[0][1][3, 3:10, 1] = 0
+        layers[1][1][3, 8:, 1] = 0
+        return [v.penalty for v in views], mosaic._blend_layers(layers, day)
+
+    penalties, rgba = joined(len(lat))
+    in_strips, result = joined(4)
+    np.testing.assert_array_equal(in_strips, penalties)
+    np.testing.assert_array_equal(result, rgba)

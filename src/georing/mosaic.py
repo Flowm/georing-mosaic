@@ -98,6 +98,7 @@ PENALTY_SHARED_FEATHER = 0.25
 # WebP quality of the published Mosaic (ADR 0004).
 QUALITY = 90
 CHUNK = 2048
+SEAM_ROWS = 64
 
 
 def view_zenith(
@@ -292,8 +293,8 @@ def blend(
     best_penalty = np.zeros(best.shape, dtype=np.float32)
     for _, rgba, rank, penalty in layers:
         lower = (rgba[3] > 0) & (rank < best)
-        best[lower] = rank[lower]
-        best_penalty[lower] = np.broadcast_to(penalty, best.shape)[lower]
+        np.copyto(best, rank, where=lower)
+        np.copyto(best_penalty, penalty, where=lower)
     colour = np.zeros((3, *best.shape), dtype=np.float32)
     opacity = np.zeros(best.shape, dtype=np.float32)
     weight = np.zeros(best.shape, dtype=np.float32)
@@ -315,10 +316,18 @@ def blend(
         colour += wa * rgba[:3]
         opacity += wa
         weight += w
-    out = np.zeros((4, *best.shape), dtype=np.uint8)
+    return _rgba(colour, opacity, weight)
+
+
+def _rgba(colour, opacity, weight=None):
+    """Normalise the accumulators in place, keeping unseen pixels at zero."""
     seen = opacity > 0
-    out[:3, seen] = np.rint(colour[:, seen] / opacity[seen])
-    out[3, seen] = np.rint(opacity[seen] / weight[seen])
+    np.divide(colour, opacity, where=seen, out=colour)
+    if weight is not None:
+        np.divide(opacity, weight, where=seen, out=opacity)
+    out = np.empty((4, *opacity.shape), dtype=np.uint8)
+    np.rint(colour, out=out[:3], casting="unsafe")
+    np.rint(opacity, out=out[3], casting="unsafe")
     return out
 
 
@@ -331,12 +340,8 @@ def mix(night: np.ndarray, day: np.ndarray, weight: np.ndarray) -> np.ndarray:
     w_day = np.where(day[3] > 0, np.where(night[3] > 0, weight, 1.0), 0.0).astype(np.float32)
     a_day, a_night = w_day * day[3], (1.0 - w_day) * night[3]
     opacity = a_day + a_night
-    out = np.zeros_like(day)
-    seen = opacity > 0
-    colour = (day[:3].astype(np.float32) * a_day + night[:3].astype(np.float32) * a_night)[:, seen]
-    out[:3, seen] = np.rint(colour / opacity[seen])
-    out[3, seen] = np.rint(opacity[seen])
-    return out
+    colour = day[:3].astype(np.float32) * a_day + night[:3].astype(np.float32) * a_night
+    return _rgba(colour, opacity)
 
 
 # The tags a Rendering carries the satellite's actual position in (georing.render).
@@ -368,9 +373,34 @@ def positions_from(proj: dict, tags: dict[str, str]) -> list[tuple[float, float,
     return positions
 
 
+def _strips(height):
+    """Keep the per-worker arrays small while reading and writing whole chunks."""
+    for start in range(0, height, SEAM_ROWS):
+        yield slice(start, start + SEAM_ROWS)
+
+
 def view_angle(lat: np.ndarray, lon: np.ndarray, positions: list[tuple[float, float, float]]) -> np.ndarray:
     """Return the view angle the join counts a satellite at: the largest from its ``positions`` (`view_zenith`)."""
-    return np.maximum.reduce([view_zenith(lat, lon, *position) for position in positions])
+    # Keep the float64 intermediates of view_zenith in cache. A full
+    # 2048 by 2048 array takes 32 MiB, and several threads join at once.
+    angles = np.empty((len(lat), len(lon)), dtype=np.float32)
+    for rows in _strips(len(lat)):
+        angles[rows] = view_zenith(lat[rows], lon, *positions[0])
+        for position in positions[1:]:
+            np.maximum(angles[rows], view_zenith(lat[rows], lon, *position), out=angles[rows])
+    return angles
+
+
+def _grid_reaches(lat, lon, grid):
+    """Can the nominal grid see any pixel of this chunk within the view limit?
+
+    Its satellite is on the equator. On the near side the closest pixel
+    maximises cos(latitude) times cos(longitude difference). On the far
+    side every pixel fails. The actual position can only raise the angle.
+    """
+    i = np.abs(lat).argmin()
+    j = np.cos(np.radians(lon - grid[0])).argmax()
+    return view_zenith(lat[i : i + 1], lon[j : j + 1], *grid)[0, 0] <= MAX_VIEW_ZENITH_DEG
 
 
 @dataclass
@@ -385,6 +415,8 @@ def _candidates(lat, lon, orbits, sun, share):
     """Rank the views that reach this chunk and calculate the day's share."""
     views = []
     for position, orbit in orbits.items():
+        if not _grid_reaches(lat, lon, orbit[0]):
+            continue
         zenith = view_angle(lat, lon, orbit)
         if zenith.min() <= MAX_VIEW_ZENITH_DEG:
             views.append(_View(position, zenith, seam_rank(zenith, PIXEL_KM[position])))
@@ -395,10 +427,16 @@ def _candidates(lat, lon, orbits, sun, share):
     sun_up = _up_dot(lat, lon, sun)
     day = penalty_weight(sun_up)
     if day.any():
-        elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
-        water = water_at(share, lat, lon) if share is not None else 0.0
+        # Keep the temporary grids for glint and haze small across join workers.
         for view in views:
-            view.penalty = view_penalty(lat, lon, view.zenith, sun, sun_up, elevation, orbits[view.position][-1], water)
+            view.penalty = np.empty_like(day)
+        for rows in _strips(len(lat)):
+            elevation = np.degrees(np.arcsin(np.clip(sun_up[rows], -1.0, 1.0)))
+            water = water_at(share, lat[rows], lon) if share is not None else 0.0
+            for view in views:
+                view.penalty[rows] = view_penalty(
+                    lat[rows], lon, view.zenith[rows], sun, sun_up[rows], elevation, orbits[view.position][-1], water
+                )
     return sorted(views, key=lambda v: v.rank.min()), day
 
 
@@ -443,12 +481,23 @@ def _blend_layers(layers, day):
         return None
     if len(layers) == 1:
         return layers[0][1]
+    result = np.empty_like(layers[0][1])
+    for rows in _strips(len(day)):
+        result[:, rows] = _blend_rows(layers, day[rows], rows)
+    return result
+
+
+def _blend_rows(layers, day, rows):
     night = None
     if (day < 1).any():
-        night = blend([(v.zenith, rgba, v.rank, np.float32(0)) for v, rgba in layers])
+        night = blend([(v.zenith[rows], rgba[:, rows], v.rank[rows], np.float32(0)) for v, rgba in layers])
     if not day.any():
         return night
-    lit = blend([(v.zenith, rgba, v.rank + v.penalty, v.penalty) for v, rgba in layers])
+    daylight = []
+    for view, rgba in layers:
+        penalty = view.penalty[rows] if np.ndim(view.penalty) else view.penalty
+        daylight.append((view.zenith[rows], rgba[:, rows], view.rank[rows] + penalty, penalty))
+    lit = blend(daylight)
     return lit if night is None else mix(night, lit, day)
 
 

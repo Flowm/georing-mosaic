@@ -247,13 +247,12 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
 - **Steps:** per satellite a download step that polls once a minute until its
   files exist or the deadline passes, then a render step; then the Mosaic's
   join, encode and publish steps; then one index step. Each step that computes
-  runs in a child process of its own (`georing.step`). A step that has not
-  finished after 30 minutes (the slowest, the join, takes four to six and
-  a half) is killed, with whatever
-  it started, and counts as failed; a download after five minutes (most take
-  under 80 s; the Data Store's ran into the limit six times from 2026-12-10
-  to 12-13 and were asked again), so that a source in trouble holds a Slot's downloads
-  no more than five minutes past its deadline. In the EUMETSAT outage of 2026-11-17/18
+  runs in a child process of its own (`georing.step`). After 30 minutes the
+  flow kills an unfinished compute step and its children and marks it failed.
+  A download gets five minutes, so a source in trouble holds a Slot's downloads
+  no more than five minutes past its deadline. Most take under 80 s.
+  From 2026-12-10 to 12-13 the Data Store's downloads hit the limit six
+  times and were tried again. In the EUMETSAT outage of 2026-11-17/18
   Slots ran 40 to 48 minutes. A step inherits none of the EUMETSAT and
   bucket credentials and has only those it is handed: the two Meteosat
   downloads and the look-back for late Disks get the EUMETSAT key.
@@ -320,11 +319,35 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   a flow of its own at first; that put a second flow on the server whose runs
   built nothing. Beside the hourly run there is room for one or two caught-up
   Slots an hour.
+- **GOES band alignment.** Match ABI chunk boundaries across resolutions
+  before generating the layers, for both full Disks and Comparison
+  scenes. This lets the day layer and twilight share angles. Keep
+  satpy's 2×2 sharpening groups together.
 - **Renders run one at a time by default,** in the order their Disks arrive.
-  A render uses eight threads by default (`GEORING_CORES`). Meteosat's
-  render peaks at 20 to 22 GB. On a larger machine,
+  A render uses eight threads by default (`GEORING_CORES`). On a larger machine,
   `GEORING_PARALLEL_RENDERS` lets the worker run several at once. The join
   and encode use the combined thread count.
+- **Satellite angles in strips.** Within each dask chunk, have satpy
+  compute the satellite azimuth and zenith a few rows at a time. This
+  keeps pyorbital's temporary arrays small when two renders run together
+  and preserves the chunk boundaries used for the rest of the Recipe.
+  Each render builds its graph in a separate process. Check the wrapper
+  around satpy's private `_get_sensor_angles_ndarray` when upgrading satpy
+  or changing that process model. The lazy chunk test checks that the
+  graph retains the wrapper after the original function is restored.
+- **MTG-I1 render memory.** Keep FCI's red band in its original rows
+  and split it across columns. After upsampling, match the other bands
+  to red's chunks so dask can reuse the sun and satellite angles. This
+  keeps satpy's sharpening pairs intact and brought peak RSS down to
+  about 17 GiB on eight threads (notes, "FCI"). Cropped Comparison
+  scenes keep the reader's chunks. Check full Disks with
+  `tests/render_pixels.py` when changing the Recipe or upgrading satpy.
+- **Himawari render memory.** Set dask's chunk target to 16 MiB while
+  satpy loads a full AHI Disk. The visible bands and twilight use
+  different satellite positions. Smaller chunks let satpy compute both
+  sets of angles with a peak RSS of about 9 GiB on eight threads. Cropped
+  Comparison scenes keep the usual 32 MiB target. The full Disk test
+  checks both layouts on the same Himawari Disk.
 - **Docker limits CPU time for the whole worker** with `GEORING_CPU_LIMIT`
   (default 16 CPUs). Linux schedules the threads across the available CPUs.
   Previously, two workers on one host both chose the first 16 logical CPUs
@@ -486,9 +509,6 @@ reading".
   deadline can come down from 35.
 - **Cross-origin range requests on R2.** Whether a public R2 bucket needs extra
   CORS settings for them is unknown.
-- **Meteosat render memory.** It peaks at 20 to 22 GB where the other three peak
-  at 11 to 12 GB, and the cause is not found. With four dask workers it is
-  14 GB but takes more than twice as long.
 - **The owner's judgement of the Recipe.** The side-by-side images are in
   `work/comparison/georing/` after `georing-compare`, those of the Recipe
   before it was tuned in `work/comparison/baseline-4beb0f0/`. The holdout set

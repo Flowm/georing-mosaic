@@ -144,9 +144,21 @@ uv run georing-slot 2026-11-10T18:00 --out out --work work
 uv run georing-compare day night
 ```
 
-A render takes three to seven minutes on eight cores and peaks at 22 GB, so run
-one build at a time. Meteosat-9's colour table is remade with
-`georing-fit-colour`; the notes say how.
+To check whether chunk boundaries change a Rendering, run the full Disk
+test separately. It needs the saved Disks listed in `tests/render_pixels.py`
+under `work/comparison/disks/`, the static files and the city lights.
+It renders each Disk twice on eight threads using the same Recipe, first
+with the reader's chunks and then with the full Disk settings. It compares
+all four channels, the grid, tags and missing share. Select one position
+with `-k` or omit it to check all of them.
+
+```bash
+uv run pytest -q tests/render_pixels.py -k meteosat
+```
+
+A render takes three to seven minutes on eight cores. MTG-I1 peaked at
+about 17 GiB in local runs, so run one build at a time. The notes explain how
+to remake Meteosat-9's colour table with `georing-fit-colour`.
 
 ## Where things are written down
 

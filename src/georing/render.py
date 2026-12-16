@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import bz2
 import logging
 import os
+import shutil
+import tempfile
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
+# Ten 512-pixel GeoTIFF tiles across at 500 m. An even width keeps the
+# 2x2 groups that satpy uses when sharpening the other colours with red.
+FCI_COLUMNS = 5120
+# About 384 KiB per float64 array inside the satellite angle calculation.
+ANGLE_STRIP_PIXELS = 48 * 1024
 RECIPE = "georing"  # the satpy composite under src/georing/satpy
 # The land mask the Recipe reads (visir.yaml); the city lights take Antarctica from it.
 LAND_MASK = "gshhs_land_water_mask_3km_i.tif"
@@ -49,9 +60,68 @@ def render_disk(position: str, disk_dir: str, grid_dir: str, dest: str, threads:
     Returns ``{"missing_share": ...}``, the share of the disk the Rendering
     is transparent in (`missing_share`).
     """
-    scn = load_recipe(position, disk_dir, grid_dir)
-    position_tags = satellite_position_tags(scn)
-    native = scn.resample(scn.finest_area(), resampler="native")
+    # satpy unpacks the segments one at a time. Keep all of them available
+    # until the writer has finished reading the lazy arrays.
+    if position == "himawari":
+        segments = sorted(Path(disk_dir).glob("HS_*.DAT.bz2"), key=lambda p: p.stat().st_size, reverse=True)
+        if segments and not any(Path(disk_dir).glob("HS_*.DAT")):
+            with tempfile.TemporaryDirectory() as tmp:
+                _unpack_himawari(segments, Path(tmp), threads)
+                return _render(position, tmp, grid_dir, dest, threads)
+    return _render(position, disk_dir, grid_dir, dest, threads)
+
+
+def _unpack_himawari(segments: list[Path], directory: Path, threads: int) -> None:
+    """Start with the largest segments so they do not finish alone."""
+
+    def unpack(segment: Path) -> None:
+        with bz2.open(segment, "rb") as source, (directory / segment.stem).open("wb") as target:
+            shutil.copyfileobj(source, target, length=1024 * 1024)
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        list(pool.map(unpack, segments))
+
+
+@contextmanager
+def _sensor_angle_strips():
+    """Limit pyorbital's temporary arrays without splitting the rest of the graph.
+
+    A single dask chunk can hold several million pixels. Each worker
+    needs many float64 arrays of that size for the satellite angles.
+    Give satpy a few rows at a time, keeping its calculation unchanged.
+    Each render builds its graph in a process of its own.
+    """
+    import numpy as np
+    from satpy.modifiers import angles
+
+    original = angles._get_sensor_angles_ndarray
+
+    @wraps(original)
+    def in_strips(lons, lats, *args, **kwargs):
+        if lons.ndim != 2 or lons.dtype != np.float64 or lons.size <= ANGLE_STRIP_PIXELS:
+            return original(lons, lats, *args, **kwargs)
+        rows = max(1, ANGLE_STRIP_PIXELS // lons.shape[1])
+        result = np.empty((2, *lons.shape), dtype=lons.dtype)
+        for start in range(0, len(lons), rows):
+            strip = slice(start, start + rows)
+            result[:, strip] = original(lons[strip], lats[strip], *args, **kwargs)
+        return result
+
+    angles._get_sensor_angles_ndarray = in_strips
+    try:
+        yield
+    finally:
+        angles._get_sensor_angles_ndarray = original
+
+
+def _render(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> dict:
+    with _sensor_angle_strips():
+        scn = load_recipe(position, disk_dir, grid_dir, full_disk=True)
+        position_tags = satellite_position_tags(scn)
+        if position == "meteosat-0":
+            native = _resample_fci(scn)
+        else:
+            native = scn.resample(scn.finest_area(), resampler="native")
     position_tags = position_tags or satellite_position_tags(native)
     Path(dest).parent.mkdir(parents=True, exist_ok=True)
     native.save_dataset(
@@ -127,17 +197,39 @@ def open_disk(position: str, disk_dir: str):
     return Scene(filenames=files, reader=by_position(position).reader)
 
 
-def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIPE):
+def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIPE, *, full_disk: bool = False):
     """Open the Disk in ``disk_dir`` and make ``recipe`` up to the last resample.
 
     Returns a satpy Scene whose day layer is still at each band's own
     resolution and whose night layer is finished. Resampling it to its finest
-    grid with the ``native`` resampler makes the Recipe itself.
+    grid with the ``native`` resampler makes the Recipe itself. For a full
+    MTG-I1 Disk, use ``_resample_fci`` to finish it. GOES bands are aligned
+    before cropping too. Only full Disks use the MTG-I1 column split
+    and the smaller Himawari chunks.
     """
     from georing.lights import layer as lights
 
     scn = open_disk(position, disk_dir)
-    scn.load([recipe])
+    if full_disk and position == "meteosat-0":
+        scn.load([recipe], generate=False)
+        # satpy restarts row pairs at each FCI segment, even after an
+        # odd row. Split only across columns before calculating angles.
+        _split_fci_columns(scn["vis_06"], FCI_COLUMNS)
+        scn.generate_possible_composites(unload=True)
+    elif full_disk and position == "himawari":
+        import dask
+
+        # The AHI reader aligns all resolutions to the same chunks. At
+        # 16 MiB it uses 1,100 by 1,100 fine pixels, keeping the arrays
+        # for the two sets of view angles small.
+        with dask.config.set({"array.chunk-size": "16MiB"}):
+            scn.load([recipe])
+    elif position in ("goes-east", "goes-west"):
+        scn.load([recipe], generate=False)
+        _align_abi_bands(scn)
+        scn.generate_possible_composites(unload=True)
+    else:
+        scn.load([recipe])
     # satpy has now made what it can without resampling. The night layer is
     # stuck on its two static images, which sit on their own lat/lon grids
     # (satpy issue #2733). The land mask goes onto the infrared grid, where
@@ -162,6 +254,45 @@ def load_recipe(position: str, disk_dir: str, grid_dir: str, recipe: str = RECIP
             scn[ds_id] = static_on_grid(scn[ds_id], coarsest.attrs["area"], coarsest)
     scn.generate_possible_composites(unload=True)
     return scn
+
+
+def _split_fci_columns(band, width: int) -> None:
+    band.data = band.data.rechunk({band.get_axis_num("x"): width})
+
+
+def _resample_fci(scn):
+    """Reuse the red band's angles for the other bands and twilight.
+
+    The 1 km bands can differ by one fine row at segment boundaries.
+    Match their chunks to red after native upsampling, when both grids
+    have the same number of rows.
+    """
+    area = scn.finest_area()
+    # Keep the original chunks while satpy builds the infrared clouds.
+    for band in scn.values():
+        width = FCI_COLUMNS // 2 if band.sizes["x"] * 2 == area.width else FCI_COLUMNS
+        _split_fci_columns(band, width)
+    native = scn.resample(area, resampler="native", generate=False)
+    rows = native["vis_06"].chunksizes["y"]
+    for band in native.values():
+        band.data = band.data.rechunk({band.get_axis_num("y"): rows})
+    native.generate_possible_composites(unload=True)
+    return native
+
+
+def _align_abi_bands(scn) -> None:
+    """Give each ABI band the same chunk boundaries after native resampling.
+
+    Otherwise the day layer has 336 rows per chunk and the night layer
+    288. Matching them for twilight makes satpy compute the same sun and
+    satellite angles a second time on the resulting irregular chunks.
+    """
+    for band in scn.values():
+        if band.dims != ("y", "x") or band.attrs.get("sensor") != "abi":
+            continue
+        rows = {500: 168, 1000: 84, 2000: 42}.get(band.attrs["resolution"])
+        if rows:
+            band.data = band.data.rechunk({0: rows})
 
 
 def sun_zenith(coarse, fine):

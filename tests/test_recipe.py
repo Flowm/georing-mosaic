@@ -361,3 +361,56 @@ def test_under_a_low_sun_only_bright_pixels_over_water_lose_their_tint():
     brightness = np.array([30.0, 30.0, 30.0, 5.0])
     water = np.array([1.0, 0.0, 1.0, 1.0])
     np.testing.assert_allclose(low_sun_tint(sunz, brightness, water, sun, bright), [1.0, 0.0, 0.0, 0.0])
+
+
+@pytest.mark.filterwarnings("ignore:All-NaN slice encountered:RuntimeWarning:dask.array.reductions")
+@pytest.mark.parametrize("with_glare", [True, False])
+def test_twilight_strips_match_the_band_merge_with_missing_pixels(with_glare):
+    from georing.recipe import TwilightCompositor, _ramp, twilight
+
+    rng = np.random.default_rng(42)
+    # Uneven final strips, different chunk boundaries, and source bands out of order.
+    shape = (357, 701)
+
+    def layer():
+        values = rng.random((3, *shape), dtype=np.float32)
+        values[:, 100:103, :] = np.nan
+        values[1, 200:205, :] = np.nan
+        return xr.DataArray(
+            da.from_array(values, chunks=(1, 290, -1)), dims=("bands", "y", "x"), coords={"bands": list("BGR")}
+        )
+
+    def plane(values):
+        return xr.DataArray(da.from_array(values, chunks=(321, -1)), dims=("y", "x"))
+
+    comp = TwilightCompositor(
+        "georing",
+        lim_low=82,
+        lim_high=86,
+        gain=(1.03, 1.08, 1.13),
+        offset=(3, 8, 15),
+        stretch_start=76,
+        stretch_end=78,
+        glare_sun=(60, 65),
+        glare_angle=(20, 40),
+        burnt=(0.88, 0.98),
+        neutral_view=(68, 80),
+        neutral_bright=(0.55, 0.7),
+    )
+    comp._sunz = plane(rng.uniform(60, 90, shape))
+    comp._satz = plane(rng.uniform(50, 85, shape))
+    comp._glare = plane(rng.random(shape)).data if with_glare else 0.0
+    day, night, weights = layer(), layer(), plane(rng.random(shape))
+    attrs = {"name": "georing"}
+    actual = comp._merge_bands_with_weights(day, night, weights, attrs)
+    rgb = day.sel(bands=list("RGB"))
+    weights = weights * (1 - comp._glare * _ramp(rgb.max("bands"), comp.burnt))
+    mean = rgb.mean("bands")
+    colour = mean + (rgb - mean) * (1 - _ramp(comp._satz, comp.neutral_view) * _ramp(mean, comp.neutral_bright))
+    for i, b in enumerate("RGB"):
+        expected = twilight(
+            colour.sel(bands=b), night.sel(bands=b), comp._sunz, weights, comp.gain[i], comp.offset[i], *comp.stretch
+        )
+        assert isinstance(actual[i].data, da.Array)
+        assert actual[i].attrs == attrs
+        np.testing.assert_array_equal(actual[i].values, expected.values, strict=True)

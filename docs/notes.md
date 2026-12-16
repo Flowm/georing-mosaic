@@ -900,11 +900,27 @@ the high-cloud layer can ignore.
   with `rasterio.warp.reproject`, upright, skips a strip whose sampled points
   all miss the Earth, and flips each strip into place: 21 s for Meteosat's
   0.5 km grid, once per grid.
+- On both GOES grids the projection read back from the GeoTIFF compared
+  unequal to the one just written. Each render warped the lights again.
+  The cache now records the original projection as WKT and checks it with
+  the grid shape, transform and source timestamps. Older grids rebuild once.
+  On GOES-East (2026-11-10 18:00, eight cores), setting up the lights took
+  26.8 s with a warp and 7 ms with the cached grid, before reading its
+  pixels. Both bands matched the old warp at every pixel.
 
 **Readers**
 - `abi_l1b` for GOES.
-- `ahi_hsd` for Himawari. It decompresses each `.bz2` segment to a temporary
-  file, with `pbzip2` if that is on the path. Allow scratch space for it.
+- `ahi_hsd` for Himawari. Given `.bz2` files, satpy unpacks one segment at
+  a time. Even with `pbzip2` installed the step's `OMP_NUM_THREADS=1`
+  gives it one thread. The render now unpacks the 60 segments in parallel
+  with Python's `bz2`, largest first, using the render's thread count.
+  The files stay on scratch until satpy finishes writing the Rendering.
+  Opening the 2026-11-10 06:00 UTC Disk took 6.0 s against 40.0 s with
+  satpy alone on eight cores, one run each without `pbzip2`. The worker
+  image includes `pbzip2`. Its previous opening time was not measured.
+  The two sets of unpacked files matched byte for byte and each occupied
+  1.82 GB. The flow removes the Slot's scratch directory, including
+  `TMPDIR`, even when the render step times out.
 - `fci_l1c_nc` for Meteosat, given both collections' files together. The data
   is compressed: `import hdf5plugin` before reading, or the read fails with
   "NetCDF: Filter error". It takes the infrared bands from the high-resolution
@@ -912,6 +928,43 @@ the high-cloud layer can ignore.
 
 **Memory and time**
 - Computing the sun and satellite angles dominates memory.
+- A chunk can hold several million pixels. For the satellite angles,
+  pyorbital makes several float64 arrays of that size per worker. The
+  render now calls satpy's angle function on whole rows totalling up to
+  49,152 pixels on the current grids, or 384 KiB per temporary array.
+  The two output planes still span the whole chunk. The render wraps
+  satpy 0.60.0's `_get_sensor_angles_ndarray` while it builds the dask
+  graph. The graph keeps the wrapper after the render restores the
+  original function.
+- On 2026-12-15, rendering both GOES Disks together took 250 s against
+  290 s before. Himawari and MTG-I1 together took 264 s against 314 s.
+  Each pair ran once per version on CPUs 0–15 of a Ryzen 9 7950X3D,
+  eight threads per render with local inputs and the lights already
+  warped. GOES ran with the old code first, the other pair with the
+  new code first. The Disks were from 2026-11-10 18:00 UTC except
+  Himawari's from 06:00. Meteosat-9 took 7 s alone both ways. All four
+  channels matched at all 1,935,253,760 pixels across the five Renderings.
+- The twilight compositor now mixes all three colours in one dask task
+  per chunk. Within the task it works on strips of up to 98,304 pixels
+  on the current grids. The three bands share the brightest value for
+  glare and the mean for tint, ignoring missing bands as xarray did.
+  On 2026-12-16, with the same Disks and thread counts as above, the
+  GOES pair took 216 s against 248 s and Himawari and MTG-I1 took 241 s
+  against 265 s. Each pair ran once each way, the new code first for
+  GOES and last for the other pair. Meteosat-9 took 6 to 7 s alone.
+  All four channels again matched at every pixel of all five Renderings.
+  The Comparison scenes dawn, glint, glint-ahi, terminator and dusk-seviri
+  gave byte-identical image pairs and the same scores as before.
+- On GOES the day layer came in chunks of 336 rows and the night layer
+  in 288. Matching their boundaries for twilight made satpy compute the
+  same angles twice. The render now groups the 500 m, 1 km and 2 km
+  bands in 168, 84 and 42 rows before satpy makes either layer. The
+  boundaries then agree on the finest grid and dask shares the angles.
+  Rendering GOES-East for 2026-11-10 18:00 UTC on eight cores with the
+  city lights already warped took 141 s against 180 s before, one run
+  each on 2026-12-15. Peak RSS fell from 13.9 to 9.6 GiB. The temporary
+  GeoTIFF grew from 995 to 1,362 MB. All four channels matched at all
+  470,716,416 pixels.
 - `scn.load([...], generate=False)` before resampling saves time and memory for
   composites that mix resolutions, but not for `geo_color`: its cloud
   compositors build whole-Disk arrays in memory, so making the night layer at
@@ -933,14 +986,58 @@ the high-cloud layer can ignore.
   clouds', the lights cost 2.3 GB more on GOES-East (14.5) and 0.7 more on
   Meteosat (21.7), the same picture again. Warping the lights onto a grid takes 20 to 30 s,
   once per satellite.
-- Settings: dask `array.chunk-size` of `32MiB`, `DASK_NUM_WORKERS` as many as the step's cores,
-  `OMP_NUM_THREADS=1`, and a raised `GDAL_CACHEMAX`.
+- The default dask `array.chunk-size` is `32MiB`. Only loading a full
+  Himawari Disk uses `16MiB` (see "AHI"). `DASK_NUM_WORKERS` is set to the
+  step's core count, `OMP_NUM_THREADS=1`, and `GDAL_CACHEMAX` is raised.
 - Maintainers report about 6 GB and under 140 s for a full-disk ABI
   `true_color`, and 260 to 290 s for AHI with four workers
   ([issue #1902](https://github.com/pytroll/satpy/issues/1902)). No published
   figure exists for `geo_color`.
 
+**AHI**
+- Himawari's visible bands already share their view angles. On the
+  2026-11-10 06:00 UTC Disk they used the measured satellite position
+  (140.7716°E, 0.0200°S). The day layer loses that position, so twilight
+  uses the grid's nominal position (140.7°E on the equator). The render
+  keeps both calculations.
+- With a 16 MiB target the AHI reader gives 1,100 × 1,100 pixels per
+  chunk at 500 m, down from 2,200 × 3,300. The 1 km and 2 km bands get
+  550 × 550 and 275 × 275 pixels. The chunks align after upsampling and
+  keep satpy's 2×2 sharpening groups together.
+- On eight cores with the city lights already warped, the 2026-11-10
+  02:00 and 06:00 UTC Disks took 165 and 163 s against 197 and 195 s.
+  Peak RSS fell from 13.9 and 14.4 GiB to 9.1 and 9.2 GiB. Each version
+  ran once per Disk on 2026-12-15, the new code first at 02:00 and the
+  old code first at 06:00. The temporary GeoTIFFs grew by about 16 MB
+  each. All four channels matched at all 968 million pixels across the
+  two Renderings. Keeping whole segment rows and splitting only the
+  columns took 182 s and 10.5 GiB at 06:00.
+
 **FCI**
+- On MTG-I1 the first segment of the red band at 500 m had 557 rows.
+  At 1 km the blue band had 278, or 556 after native resampling. Matching
+  the two split off a single row and made satpy compute the angles twice.
+  Giving all bands the same row boundaries before resampling, as on GOES,
+  changed 115 million green samples on the 18:00 Disk of 2026-11-10.
+  satpy sharpens green and blue with 2×2 averages of red, starting the
+  pairs afresh at each chunk, even after an odd number of rows.
+- The render now splits red into chunks 5,120 columns wide, the width
+  of ten GeoTIFF tiles. satpy builds the clouds in the infrared bands'
+  original chunks. The render then splits the 1 km bands into chunks
+  2,560 columns wide. After upsampling, it matches all the bands to
+  red's row boundaries so they share the angles.
+  Cropped Comparison scenes keep their previous chunks. On the 18:00
+  Disk, every layer entering native resampling was 22,272 or 11,136
+  columns wide. The Recipe uses the high-resolution infrared bands,
+  so there was no 2 km layer to split.
+- On eight cores with the city lights already warped, rendering MTG-I1
+  for 2026-11-10 11:00 and 18:00 UTC took 161 and 159 s against 213 and
+  212 s before. Peak RSS fell from 22.4 and 21.9 GiB to 16.8 GiB on both
+  Disks. The temporary GeoTIFFs grew by 11 and 8 MB. All four channels
+  matched at all 992,083,968 pixels across the two Renderings. Each ran
+  once per version on 2026-12-15, the new code first at 11:00 and the old
+  code first at 18:00. Splitting all bands before making the clouds took
+  174 s and 15.5 GiB at 18:00.
 - satpy keeps FCI's rows in the order they are stored, south first, and
   writes a GeoTIFF with a positive pixel height. The georeferencing is right,
   and GDAL warps it onto the Mosaic's grid either way; only a reader that
@@ -1021,6 +1118,11 @@ the high-cloud layer can ignore.
   but only on a Disk's grid.
 - The Renderings are warped to the Mosaic grid with GDAL (bilinear), in
   2048 px chunks, and not with satpy's resamplers.
+- The join first checks the pixel nearest the satellite's nominal position
+  on the equator. If even that pixel lies beyond 85° of view, the whole
+  chunk can be skipped for that satellite. The actual position can only
+  raise the angle the join uses. For the chunks left, the join works out
+  view angles 64 rows at a time to keep the temporary arrays small.
 - At zoom 5, a single 2048 px read from the warped view of Himawari's
   22000 px Rendering left the entire output buffer untouched. Filling it
   first with 34 and then with 199 returned those values in all four bands,
@@ -1488,14 +1590,15 @@ build, with satpy's `geo_color`, a Seam of 0.5° and four published Renderings:
 a render's time includes writing its Rendering, 21 to 39 s, and its output is
 that Rendering.
 
-What holds now, with the Recipe, the 5° Seam and only the Mosaic published,
-measured with the four Disks of then unless Meteosat-9 is named:
+Later measurements use the Recipe and the 5° Seam and publish only the
+Mosaic. The five-Disk builds include Meteosat-9.
 
 - A Slot takes about 17 minutes on 8 cores. The 23:00 Slot of 2026-11-11,
   built from a shell on 2026-11-13, took 16 min 45 s: the four renders 145 to
   238 s each, the join 171 s and the encode 64 s.
-- A render peaks at 10 to 12 GB, Meteosat's at 20 to 22 GB; the join at 5 GB.
-  These were measured before the measuring of each step was removed.
+- Before the flow stopped measuring each step, a render peaked at 10 to
+  12 GB, MTG-I1's at 20 to 22 GB and the join at 5 GB. With four dask
+  workers MTG-I1 used 14 GB but took more than twice as long.
 - In the compose stack, with five Disks and best-view selection's
   penalties, the 48 Slots of 2026-12-12 00:00 to 12-13 23:00 took 19.1 to
   29.4 minutes, median 19.9; the longest, 12-12 09:00, waited for MTG-I1 until the
@@ -1504,11 +1607,121 @@ measured with the four Disks of then unless Meteosat-9 is named:
   527 s, MTG-I1 209, 330 and 395 s, Meteosat-9 7, 20 and 48 s; the join 253,
   362 and 377 s; the encode 40 to 46 s. Renders run beside the downloads,
   so they take longer than alone.
-- A Slot is 2.9 to 3.3 GB of download and a Mosaic of 280 to 420 MB: 405 to
+- On 2026-12-15 the five saved Renderings of 2026-11-17 08:00 UTC joined
+  at zoom 8 in 116 s against 349 s before, one run each on 16 threads
+  of a Ryzen 9 7950X3D, the old join first. The join computed 1,344 full
+  view-angle grids instead of 5,120. Both runs made 995 warped reads.
+  The new join also blends in place instead of copying out the visible
+  pixels. Peak RSS rose from 9.4 to 10.2 GiB. All four channels matched
+  at all 4,294,967,296 pixels. Timed separately on 192 chunks across the
+  world, alternating which version ran first in six batches, the view
+  angles and visibility check took 1.49 s against 41.59 s.
+- The local rebuilds of 2026-11-17 08:00 UTC below used two concurrent
+  eight-thread renders. The default is one. The timings include changes
+  in host load and Disk arrival order. Compare individual steps on the
+  same saved inputs to isolate the effect of a change.
+- A fresh build of that Slot with the faster join took **15 min 28 s**
+  in the flow, 15 min 33 s including starting and stopping the temporary
+  Prefect server. `georing-slot` ran on CPUs 0–15 of the same host, two
+  renders at once with eight threads each, without `pbzip2`, writing to
+  local disk. All five city-lights grids were reused. Downloading 3.39 GB
+  took 112 s and overlapped rendering. The renders took about 167 s for
+  GOES-West, 537 s for Himawari, 321 s for GOES-East, 20 s for Meteosat-9
+  and 240 s for MTG-I1. The last finished 772 s into the flow. The join
+  took 114 s and the encode 41 s. The step processes together peaked at
+  24.25 GiB of RSS, sampled once a second. Prefect failed to record task
+  events, so the step times come from those samples and the flow log.
+  The 272 MB WebP Mosaic matched the one built on 2026-12-14 byte for byte.
+- The next run combined GOES band alignment and parallel Himawari
+  unpacking. The two changes were not timed separately on a full Slot.
+  The flow took **14 min 26 s** and the command took 14 min 32 s.
+  The machine and thread counts were the same. All five
+  grids were reused and downloading the same 3.39 GB took 115 s.
+  GOES-West and GOES-East arrived first and rendered together in 272
+  and 275 s. Himawari took 366 s, Meteosat-9 took 7 s and MTG-I1 took
+  406 s. The last render finished 709 s into the flow. The join took
+  116 s and the encode 40 s. The Mosaic again matched byte for byte.
+  The Disks arrived in a different order in the two runs. Himawari and
+  MTG-I1 overlapped for 353 s against about 30 s before. The step
+  processes together peaked at 33.59 GiB of RSS against 24.25 GiB,
+  sampled once a second. The command used 11,502 CPU seconds against
+  9,980 even though the flow finished 62 s sooner.
+- With MTG-I1 sharing angles across bands (see "FCI"), the 2026-11-17
+  08:00 UTC Slot took **13 min 16 s** in the flow and 13 min 22 s from
+  the command line, 70 s less than the preceding run. Both ran locally
+  on 2026-12-15 with the same 16 CPUs, two eight-thread renders at a
+  time and all five city-lights grids reused. The 3.39 GB of downloads
+  took 158 s. Both GOES Disks again arrived first, so the longer MTG-I1
+  download finished while both renders were busy.
+  MTG-I1 started 306 s into the flow against 304 s before. It overlapped
+  Himawari for 313 s, took 335 s against 406 s and peaked at 17.42 GiB
+  against 21.72 GiB. It finished last, 641 s into the flow. The join took
+  115 s and the encode 39 s. The step processes together peaked at
+  28.93 GiB of RSS against 33.59 GiB, sampled once a second. The command
+  used 10,396 CPU seconds against 11,502. The 272 MB WebP Mosaic matched
+  the previous build byte for byte.
+- With the smaller Himawari chunks (see "AHI"), the same five-Disk Slot
+  took **28 min 03 s** in the flow and 28 min 18 s from the command line.
+  The 272 MB Mosaic matched the previous build byte for byte. Both runs
+  used CPUs 0–15, two eight-thread renders at once and all five cached
+  city-lights grids. During rendering the host averaged 25.1 busy logical
+  CPUs against 14.4 before, measured across the machine from `/proc/stat`.
+  The test suite also ran during part of the GOES renders. The runs
+  cannot isolate the effect on Slot time.
+  GOES-West and GOES-East took 448 and 461 s, Himawari 984 s,
+  Meteosat-9 54 s and MTG-I1 626 s. The join took 187 s and the encode
+  41 s. Sampled once a second, Himawari peaked at 8.91 GiB of RSS
+  against 13.44 GiB and the steps together at 23.27 GiB against 28.93 GiB.
+- With satellite angles computed in strips, the 2026-11-17 08:00 UTC
+  Slot took **11 min 47 s** in the flow against 13 min 07 s on a fresh
+  run without angle strips. From the command line it took 11 min 54 s
+  against 13 min 13 s. Each version completed once locally on
+  2026-12-16, the old code first, with two eight-thread
+  renders on CPUs 0–15 and all five city-lights grids reused. The
+  3.39 GB of downloads took 111 s against 80 s and overlapped rendering.
+  The 272 MB WebP Mosaics matched byte for byte.
+  The last render finished 519 s into the flow against 631 s. The join
+  took 120 s against 116 s and the encode 66 s against 39 s. The command
+  used 7,308 CPU seconds against 9,728. The steps together peaked at
+  16.44 GiB of RSS against 24.24 GiB, sampled once a second.
+  Arrival order also mattered. In the first run MTG-I1 overlapped
+  Himawari for 260 s. In the second, Himawari arrived first and finished
+  before MTG-I1 started. The fixed pairs under "Memory and time" give
+  a closer measure of the change to the renders alone.
+- On 2026-12-16, computing glint and haze and blending the views in
+  64-row strips cut the same join from 116.5 to 49.9 s on average.
+  The join still reads and writes 2048 × 2048 chunks. A temporary
+  float32 grid for a strip takes 512 KiB against 16 MiB for a chunk.
+  Only strips crossing twilight need both blends. With the same five
+  saved Renderings and 16 threads, the old join took 117.0 and 116.0 s
+  and the new one 49.4 and 50.4 s, reversing the order the second time.
+  Peak RSS fell from 10.1–10.3 to 8.3–8.5 GiB. All four channels matched
+  at all 4,294,967,296 pixels in both comparisons.
+- With both the twilight and Seam calculations in strips, the five-Disk
+  Slot of 2026-11-17 08:00 UTC took **9 min 11 s** in the flow against
+  11 min 47 s with satellite angle strips alone. The 22% difference
+  includes changes in host load and Disk arrival order. From the command
+  line it took 9 min 17 s against 11 min 54 s. Each version ran once
+  on 2026-12-16 on CPUs 0–15 of the same host, two eight-thread renders
+  at a time, reusing all five city-lights grids. Both WebP Mosaics also
+  matched the one built on 2026-12-14 before the optimisations, byte for
+  byte. All three files were 272,479,068 bytes with SHA-256
+  `9ae6d6deae47eb246e5087743a991a2e61bc7d951e5cfa9e67a010bdb24afc5b`.
+  Downloading 3.39 GB took 87 s against 111 s and overlapped rendering.
+  Himawari started alongside GOES-East this time and alongside GOES-West
+  in the previous run. The renders spanned 434 s against 496 s, from
+  the start of the first to the end of the last.
+  The join took 52 s against 120 s. The command used 5,396 CPU seconds
+  against 7,308 and the steps together peaked at 16.43 GiB of RSS against
+  16.44 GiB, sampled once a second. The host was quieter, with an
+  estimated 0.9 logical CPUs busy outside the command against 2.2.
+  The unchanged encode alone accounted for 26 s of the saving, taking
+  40 s against 66 s.
+- A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole
   day has not been added up. Nothing prunes a directory.
-- Encoding a Mosaic in WebP takes 64 s. Until 2026-11-13 it took 2.8 minutes:
+- Encoding a Mosaic in WebP took 64 s on eight cores. Until 2026-11-13 it took 2.8 minutes:
   `rasterio.Env(GDAL_CACHEMAX=2048)` sets GDAL's block cache to 2048 bytes,
   not megabytes, where the environment variable `GDAL_CACHEMAX=2048` means
   2 GB. The steps now rely on the variable alone. The Mosaic is the same file
