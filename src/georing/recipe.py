@@ -332,25 +332,58 @@ class TwilightCompositor(DayNightCompositor):
     # satpy's own merge, but the bands go through `twilight`.
     def _merge_bands_with_weights(self, day_data, night_data, weights, attrs):
         # Both layers are red, green and blue on every satellite.
-        colour = day_data.sel(bands=["R", "G", "B"])
-        brightest = colour.max("bands")
-        weights = weights * (1 - self._glare * _ramp(brightest, self.burnt))
-        mean = colour.mean("bands")
-        colour = mean + (colour - mean) * (1 - _ramp(self._satz, self.neutral_view) * _ramp(mean, self.neutral_bright))
+        day = day_data.sel(bands=list("RGB")).data.rechunk({0: 3})
+        night = night_data.sel(bands=list("RGB")).data.rechunk({0: 3})
+        rgb = da.blockwise(
+            _twilight_rgb,
+            "byx",
+            day,
+            "byx",
+            night,
+            "byx",
+            self._sunz.data,
+            "yx",
+            self._satz.data,
+            "yx",
+            weights.data,
+            "yx",
+            self._glare,
+            "yx" if np.ndim(self._glare) else None,
+            dtype=np.result_type(day, night, self._sunz.data, self._satz.data, weights.data, self._glare),
+            gain=self.gain,
+            offset=self.offset,
+            stretch=self.stretch,
+            burnt=self.burnt,
+            neutral_view=self.neutral_view,
+            neutral_bright=self.neutral_bright,
+        )
         data = []
         for i, b in enumerate("RGB"):
-            band = twilight(
-                colour.sel(bands=b),
-                night_data.sel(bands=b),
-                self._sunz,
-                weights,
-                self.gain[i],
-                self.offset[i],
-                *self.stretch,
-            )
+            band = day_data.sel(bands=b).copy(data=rgb[i])
             band.attrs = attrs
             data.append(band)
         return data
+
+
+def _twilight_rgb(
+    day, night, sunz, satz, weight, sea_glare, *, gain, offset, stretch, burnt, neutral_view, neutral_bright
+):
+    """Mix the three bands in short strips, sharing their glare and tint corrections."""
+    rgb = np.empty(day.shape, dtype=np.result_type(day, night, sunz, satz, weight, sea_glare))
+    rows = max(1, 98304 // max(1, day.shape[-1]))
+    for start in range(0, day.shape[1], rows):
+        part = slice(start, start + rows)
+        colour = day[:, part]
+        reflection = sea_glare[part] if np.ndim(sea_glare) else sea_glare
+        brightest = np.fmax.reduce(colour, axis=0)
+        weights = weight[part] * (1 - reflection * _ramp(brightest, burnt))
+        # As in xarray's mean, a missing band does not count.
+        with np.errstate(invalid="ignore"):
+            mean = np.nansum(colour, axis=0) / (~np.isnan(colour)).sum(axis=0).astype(colour.dtype)
+        colour = mean + (colour - mean) * (1 - _ramp(satz[part], neutral_view) * _ramp(mean, neutral_bright))
+        for i in range(3):
+            rgb[i, part] = twilight(colour[i], night[i, part], sunz[part], weights, gain[i], offset[i], *stretch)
+    return rgb
 
 
 def curve(values: np.ndarray, xp: np.ndarray, fp: np.ndarray) -> np.ndarray:

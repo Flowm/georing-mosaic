@@ -944,6 +944,17 @@ the high-cloud layer can ignore.
   new code first. The Disks were from 2026-11-10 18:00 UTC except
   Himawari's from 06:00. Meteosat-9 took 7 s alone both ways. All four
   channels matched at all 1,935,253,760 pixels across the five Renderings.
+- The twilight compositor now mixes all three colours in one dask task
+  per chunk. Within the task it works on strips of up to 98,304 pixels
+  on the current grids. The three bands share the brightest value for
+  glare and the mean for tint, ignoring missing bands as xarray did.
+  On 2026-12-16, with the same Disks and thread counts as above, the
+  GOES pair took 216 s against 248 s and Himawari and MTG-I1 took 241 s
+  against 265 s. Each pair ran once each way, the new code first for
+  GOES and last for the other pair. Meteosat-9 took 6 to 7 s alone.
+  All four channels again matched at every pixel of all five Renderings.
+  The Comparison scenes dawn, glint, glint-ahi, terminator and dusk-seviri
+  gave byte-identical image pairs and the same scores as before.
 - On GOES the day layer came in chunks of 336 rows and the night layer
   in 288. Matching their boundaries for twilight made satpy compute the
   same angles twice. The render now groups the 500 m, 1 km and 2 km
@@ -1677,6 +1688,35 @@ Mosaic. The five-Disk builds include Meteosat-9.
   Himawari for 260 s. In the second, Himawari arrived first and finished
   before MTG-I1 started. The fixed pairs under "Memory and time" give
   a closer measure of the change to the renders alone.
+- On 2026-12-16, computing glint and haze and blending the views in
+  64-row strips cut the same join from 116.5 to 49.9 s on average.
+  The join still reads and writes 2048 × 2048 chunks. A temporary
+  float32 grid for a strip takes 512 KiB against 16 MiB for a chunk.
+  Only strips crossing twilight need both blends. With the same five
+  saved Renderings and 16 threads, the old join took 117.0 and 116.0 s
+  and the new one 49.4 and 50.4 s, reversing the order the second time.
+  Peak RSS fell from 10.1–10.3 to 8.3–8.5 GiB. All four channels matched
+  at all 4,294,967,296 pixels in both comparisons.
+- With both the twilight and Seam calculations in strips, the five-Disk
+  Slot of 2026-11-17 08:00 UTC took **9 min 11 s** in the flow against
+  11 min 47 s with satellite angle strips alone. The 22% difference
+  includes changes in host load and Disk arrival order. From the command
+  line it took 9 min 17 s against 11 min 54 s. Each version ran once
+  on 2026-12-16 on CPUs 0–15 of the same host, two eight-thread renders
+  at a time, reusing all five city-lights grids. Both WebP Mosaics also
+  matched the one built on 2026-12-14 before the optimisations, byte for
+  byte. All three files were 272,479,068 bytes with SHA-256
+  `9ae6d6deae47eb246e5087743a991a2e61bc7d951e5cfa9e67a010bdb24afc5b`.
+  Downloading 3.39 GB took 87 s against 111 s and overlapped rendering.
+  Himawari started alongside GOES-East this time and alongside GOES-West
+  in the previous run. The renders spanned 434 s against 496 s, from
+  the start of the first to the end of the last.
+  The join took 52 s against 120 s. The command used 5,396 CPU seconds
+  against 7,308 and the steps together peaked at 16.43 GiB of RSS against
+  16.44 GiB, sampled once a second. The host was quieter, with an
+  estimated 0.9 logical CPUs busy outside the command against 2.2.
+  The unchanged encode alone accounted for 26 s of the saving, taking
+  40 s against 66 s.
 - A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole

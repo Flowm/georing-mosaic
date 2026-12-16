@@ -98,6 +98,7 @@ PENALTY_SHARED_FEATHER = 0.25
 # WebP quality of the published Mosaic (ADR 0004).
 QUALITY = 90
 CHUNK = 2048
+SEAM_ROWS = 64
 
 
 def view_zenith(
@@ -372,13 +373,18 @@ def positions_from(proj: dict, tags: dict[str, str]) -> list[tuple[float, float,
     return positions
 
 
+def _strips(height):
+    """Keep the per-worker arrays small while reading and writing whole chunks."""
+    for start in range(0, height, SEAM_ROWS):
+        yield slice(start, start + SEAM_ROWS)
+
+
 def view_angle(lat: np.ndarray, lon: np.ndarray, positions: list[tuple[float, float, float]]) -> np.ndarray:
     """Return the view angle the join counts a satellite at: the largest from its ``positions`` (`view_zenith`)."""
     # Keep the float64 intermediates of view_zenith in cache. A full
     # 2048 by 2048 array takes 32 MiB, and several threads join at once.
     angles = np.empty((len(lat), len(lon)), dtype=np.float32)
-    for start in range(0, len(lat), 64):
-        rows = slice(start, start + 64)
+    for rows in _strips(len(lat)):
         angles[rows] = view_zenith(lat[rows], lon, *positions[0])
         for position in positions[1:]:
             np.maximum(angles[rows], view_zenith(lat[rows], lon, *position), out=angles[rows])
@@ -421,10 +427,16 @@ def _candidates(lat, lon, orbits, sun, share):
     sun_up = _up_dot(lat, lon, sun)
     day = penalty_weight(sun_up)
     if day.any():
-        elevation = np.degrees(np.arcsin(np.clip(sun_up, -1.0, 1.0)))
-        water = water_at(share, lat, lon) if share is not None else 0.0
+        # Keep the temporary grids for glint and haze small across join workers.
         for view in views:
-            view.penalty = view_penalty(lat, lon, view.zenith, sun, sun_up, elevation, orbits[view.position][-1], water)
+            view.penalty = np.empty_like(day)
+        for rows in _strips(len(lat)):
+            elevation = np.degrees(np.arcsin(np.clip(sun_up[rows], -1.0, 1.0)))
+            water = water_at(share, lat[rows], lon) if share is not None else 0.0
+            for view in views:
+                view.penalty[rows] = view_penalty(
+                    lat[rows], lon, view.zenith[rows], sun, sun_up[rows], elevation, orbits[view.position][-1], water
+                )
     return sorted(views, key=lambda v: v.rank.min()), day
 
 
@@ -469,12 +481,23 @@ def _blend_layers(layers, day):
         return None
     if len(layers) == 1:
         return layers[0][1]
+    result = np.empty_like(layers[0][1])
+    for rows in _strips(len(day)):
+        result[:, rows] = _blend_rows(layers, day[rows], rows)
+    return result
+
+
+def _blend_rows(layers, day, rows):
     night = None
     if (day < 1).any():
-        night = blend([(v.zenith, rgba, v.rank, np.float32(0)) for v, rgba in layers])
+        night = blend([(v.zenith[rows], rgba[:, rows], v.rank[rows], np.float32(0)) for v, rgba in layers])
     if not day.any():
         return night
-    lit = blend([(v.zenith, rgba, v.rank + v.penalty, v.penalty) for v, rgba in layers])
+    daylight = []
+    for view, rgba in layers:
+        penalty = view.penalty[rows] if np.ndim(view.penalty) else view.penalty
+        daylight.append((view.zenith[rows], rgba[:, rows], view.rank[rows] + penalty, penalty))
+    lit = blend(daylight)
     return lit if night is None else mix(night, lit, day)
 
 

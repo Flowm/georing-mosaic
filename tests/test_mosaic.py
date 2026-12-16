@@ -614,3 +614,30 @@ def test_grid_reach_matches_full_grid_including_the_date_line():
             x = np.linspace(*rng.uniform(-180, 180, 2), 29)
             orbit = lon, height, lat
             assert m._grid_reaches(y, x, orbit) == (m.view_zenith(y, x, *orbit).min() <= m.MAX_VIEW_ZENITH_DEG)
+
+
+@pytest.mark.parametrize("with_water", [False, True])
+def test_seam_strips_match_the_whole_chunk_across_twilight(monkeypatch, with_water):
+    from georing import mosaic
+
+    lat = np.linspace(20, -20, 17)
+    lon = np.linspace(-110, -102, 9)
+    orbits = {"goes-east": [(EAST, HEIGHT, 0.0)], "goes-west": [(WEST, HEIGHT, 0.0)]}
+    # Sun above the north pole gives strips of day, twilight and night.
+    sun = np.array([0.0, 0.0, 1.0])
+    monkeypatch.setattr(mosaic, "WATER_GRID_DEG", 18.0)
+    water = np.linspace(0, 1, 200, dtype=np.float32).reshape(10, 20) if with_water else None
+
+    def joined(rows):
+        monkeypatch.setattr(mosaic, "SEAM_ROWS", rows)
+        views, day = mosaic._candidates(lat, lon, orbits, sun, water)
+        assert len(views) == 2 and np.any((day > 0) & (day < 1))
+        layers = [(v, layer(colour, v.zenith)[1]) for v, colour in zip(views, [100, 200], strict=True)]
+        layers[0][1][3, 3:10, 1] = 0
+        layers[1][1][3, 8:, 1] = 0
+        return [v.penalty for v in views], mosaic._blend_layers(layers, day)
+
+    penalties, rgba = joined(len(lat))
+    in_strips, result = joined(4)
+    np.testing.assert_array_equal(in_strips, penalties)
+    np.testing.assert_array_equal(result, rgba)
