@@ -327,6 +327,14 @@ behaviour of satpy, Prefect and the COG driver, and what a Slot costs, is in
   A render uses eight threads by default (`GEORING_CORES`). On a larger machine,
   `GEORING_PARALLEL_RENDERS` lets the worker run several at once. The join
   and encode use the combined thread count.
+- **Satellite angles in strips.** Within each dask chunk, have satpy
+  compute the satellite azimuth and zenith a few rows at a time. This
+  keeps pyorbital's temporary arrays small when two renders run together
+  and preserves the chunk boundaries used for the rest of the Recipe.
+  Each render builds its graph in a separate process. Check the wrapper
+  around satpy's private `_get_sensor_angles_ndarray` when upgrading satpy
+  or changing that process model. The lazy chunk test checks that the
+  graph retains the wrapper after the original function is restored.
 - **MTG-I1 render memory.** Keep FCI's red band in its original rows
   and split it across columns. After upsampling, match the other bands
   to red's chunks so dask can reuse the sun and satellite angles. This

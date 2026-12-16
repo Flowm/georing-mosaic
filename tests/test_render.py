@@ -313,3 +313,55 @@ def test_only_full_himawari_disks_load_in_small_aligned_chunks(monkeypatch):
     red = xr.DataArray(da.from_array(pixels, chunks=normal.chunks[0]), dims=("y", "x"), attrs={"resolution": 500})
     rows, cols = full.chunks[0]
     np.testing.assert_array_equal(sharpened_rgb(red.chunk(y=rows, x=cols)), sharpened_rgb(red))
+
+
+def test_satellite_angles_use_strips_inside_each_lazy_chunk(monkeypatch):
+    from datetime import datetime
+
+    from satpy.modifiers import angles
+
+    orbit = {"satellite_actual_longitude": 0.1, "satellite_actual_latitude": 0.2, "satellite_actual_altitude": 35786023}
+    band = xr.DataArray(
+        da.zeros(DISK.shape, chunks=DISK.shape, dtype=np.float32),
+        dims=("y", "x"),
+        attrs={"area": DISK, "start_time": datetime(2026, 11, 10, 18), "orbital_parameters": orbit},
+    )
+    expected = da.stack([a.data for a in angles.get_angles(band)[:2]])
+    original = angles._get_sensor_angles_ndarray
+    calls = []
+
+    def record(lons, lats, *args, **kwargs):
+        calls.append(lons.shape)
+        return original(lons, lats, *args, **kwargs)
+
+    monkeypatch.setattr(angles, "_get_sensor_angles_ndarray", record)
+    monkeypatch.setattr(render, "ANGLE_STRIP_PIXELS", 6 * DISK.width)
+    with render._sensor_angle_strips():
+        actual = da.stack([a.data for a in angles.get_angles(band)[:2]])
+
+    assert angles._get_sensor_angles_ndarray is record
+    assert not calls
+    assert actual.chunks == expected.chunks
+    reference = expected.compute()
+
+    def late_lookup(*args, **kwargs):
+        pytest.fail("satpy looked up the angle function after the graph was built")
+
+    monkeypatch.setattr(angles, "_get_sensor_angles_ndarray", late_lookup)
+    np.testing.assert_array_equal(actual.compute(), reference, strict=True)
+    assert calls == [(6, 20), (6, 20), (6, 20), (2, 20)]
+
+
+def test_a_failed_render_restores_satpys_angle_function(monkeypatch):
+    from satpy.modifiers import angles
+
+    original = angles._get_sensor_angles_ndarray
+
+    def fail(*args, **kwargs):
+        assert angles._get_sensor_angles_ndarray is not original
+        raise ValueError("unreadable Disk")
+
+    monkeypatch.setattr(render, "load_recipe", fail)
+    with pytest.raises(ValueError, match="unreadable Disk"):
+        render.render_disk("goes-east", "", "", "", 8)
+    assert angles._get_sensor_angles_ndarray is original

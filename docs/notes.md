@@ -928,6 +928,22 @@ the high-cloud layer can ignore.
 
 **Memory and time**
 - Computing the sun and satellite angles dominates memory.
+- A chunk can hold several million pixels. For the satellite angles,
+  pyorbital makes several float64 arrays of that size per worker. The
+  render now calls satpy's angle function on whole rows totalling up to
+  49,152 pixels on the current grids, or 384 KiB per temporary array.
+  The two output planes still span the whole chunk. The render wraps
+  satpy 0.60.0's `_get_sensor_angles_ndarray` while it builds the dask
+  graph. The graph keeps the wrapper after the render restores the
+  original function.
+- On 2026-12-15, rendering both GOES Disks together took 250 s against
+  290 s before. Himawari and MTG-I1 together took 264 s against 314 s.
+  Each pair ran once per version on CPUs 0–15 of a Ryzen 9 7950X3D,
+  eight threads per render with local inputs and the lights already
+  warped. GOES ran with the old code first, the other pair with the
+  new code first. The Disks were from 2026-11-10 18:00 UTC except
+  Himawari's from 06:00. Meteosat-9 took 7 s alone both ways. All four
+  channels matched at all 1,935,253,760 pixels across the five Renderings.
 - On GOES the day layer came in chunks of 336 rows and the night layer
   in 288. Matching their boundaries for twilight made satpy compute the
   same angles twice. The render now groups the 500 m, 1 km and 2 km
@@ -1645,6 +1661,22 @@ Mosaic. The five-Disk builds include Meteosat-9.
   Meteosat-9 54 s and MTG-I1 626 s. The join took 187 s and the encode
   41 s. Sampled once a second, Himawari peaked at 8.91 GiB of RSS
   against 13.44 GiB and the steps together at 23.27 GiB against 28.93 GiB.
+- With satellite angles computed in strips, the 2026-11-17 08:00 UTC
+  Slot took **11 min 47 s** in the flow against 13 min 07 s on a fresh
+  run without angle strips. From the command line it took 11 min 54 s
+  against 13 min 13 s. Each version completed once locally on
+  2026-12-16, the old code first, with two eight-thread
+  renders on CPUs 0–15 and all five city-lights grids reused. The
+  3.39 GB of downloads took 111 s against 80 s and overlapped rendering.
+  The 272 MB WebP Mosaics matched byte for byte.
+  The last render finished 519 s into the flow against 631 s. The join
+  took 120 s against 116 s and the encode 66 s against 39 s. The command
+  used 7,308 CPU seconds against 9,728. The steps together peaked at
+  16.44 GiB of RSS against 24.24 GiB, sampled once a second.
+  Arrival order also mattered. In the first run MTG-I1 overlapped
+  Himawari for 260 s. In the second, Himawari arrived first and finished
+  before MTG-I1 started. The fixed pairs under "Memory and time" give
+  a closer measure of the change to the renders alone.
 - A Slot is 2.9 to 3.4 GB of download and a Mosaic of 272 to 420 MB: 405 to
   420 MB for the evening Slots of 2026-11-11, 282 to 361 MB for the eleven
   Slots from 03:00 to 13:00 on 2026-11-13. That is 7 to 10 GB a day; a whole

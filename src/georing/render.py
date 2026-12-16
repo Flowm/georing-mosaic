@@ -9,11 +9,15 @@ import shutil
 import tempfile
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 # Ten 512-pixel GeoTIFF tiles across at 500 m. An even width keeps the
 # 2x2 groups that satpy uses when sharpening the other colours with red.
 FCI_COLUMNS = 5120
+# About 384 KiB per float64 array inside the satellite angle calculation.
+ANGLE_STRIP_PIXELS = 48 * 1024
 RECIPE = "georing"  # the satpy composite under src/georing/satpy
 # The land mask the Recipe reads (visir.yaml); the city lights take Antarctica from it.
 LAND_MASK = "gshhs_land_water_mask_3km_i.tif"
@@ -78,13 +82,46 @@ def _unpack_himawari(segments: list[Path], directory: Path, threads: int) -> Non
         list(pool.map(unpack, segments))
 
 
+@contextmanager
+def _sensor_angle_strips():
+    """Limit pyorbital's temporary arrays without splitting the rest of the graph.
+
+    A single dask chunk can hold several million pixels. Each worker
+    needs many float64 arrays of that size for the satellite angles.
+    Give satpy a few rows at a time, keeping its calculation unchanged.
+    Each render builds its graph in a process of its own.
+    """
+    import numpy as np
+    from satpy.modifiers import angles
+
+    original = angles._get_sensor_angles_ndarray
+
+    @wraps(original)
+    def in_strips(lons, lats, *args, **kwargs):
+        if lons.ndim != 2 or lons.dtype != np.float64 or lons.size <= ANGLE_STRIP_PIXELS:
+            return original(lons, lats, *args, **kwargs)
+        rows = max(1, ANGLE_STRIP_PIXELS // lons.shape[1])
+        result = np.empty((2, *lons.shape), dtype=lons.dtype)
+        for start in range(0, len(lons), rows):
+            strip = slice(start, start + rows)
+            result[:, strip] = original(lons[strip], lats[strip], *args, **kwargs)
+        return result
+
+    angles._get_sensor_angles_ndarray = in_strips
+    try:
+        yield
+    finally:
+        angles._get_sensor_angles_ndarray = original
+
+
 def _render(position: str, disk_dir: str, grid_dir: str, dest: str, threads: int) -> dict:
-    scn = load_recipe(position, disk_dir, grid_dir, full_disk=True)
-    position_tags = satellite_position_tags(scn)
-    if position == "meteosat-0":
-        native = _resample_fci(scn)
-    else:
-        native = scn.resample(scn.finest_area(), resampler="native")
+    with _sensor_angle_strips():
+        scn = load_recipe(position, disk_dir, grid_dir, full_disk=True)
+        position_tags = satellite_position_tags(scn)
+        if position == "meteosat-0":
+            native = _resample_fci(scn)
+        else:
+            native = scn.resample(scn.finest_area(), resampler="native")
     position_tags = position_tags or satellite_position_tags(native)
     Path(dest).parent.mkdir(parents=True, exist_ok=True)
     native.save_dataset(
